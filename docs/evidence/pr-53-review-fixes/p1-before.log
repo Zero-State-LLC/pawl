@@ -1,0 +1,19 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________________ test_init_detects_pytest ___________________________
+
+demo_repo = PosixPath('/tmp/pytest-of-agent/pytest-123/test_init_detects_pytest0/demo')
+
+    def test_init_detects_pytest(demo_repo: Path) -> None:
+        (demo_repo / "pawl.toml").unlink()
+        (demo_repo / "pawl.baseline.json").unlink()
+>       assert run(demo_repo, "init", "--github") == 0
+E       AssertionError: assert 2 == 0
+E        +  where 2 = run(PosixPath('/tmp/pytest-of-agent/pytest-123/test_init_detects_pytest0/demo'), 'init', '--github')
+
+tests/test_cli.py:101: AssertionError
+----------------------------- Captured stdout call -----------------------------
+error: could not read https://pypi.org/pypi/pawl-gate/0.5.0/json: <urlopen error [Errno 111] Connection refused>. Offline init --github requires both --wheel-sha256 and --sdist-sha256; no setup files were written.
+=========================== short test summary info ============================
+FAILED tests/test_cli.py::test_init_detects_pytest - AssertionError: assert 2...
+1 failed in 0.24s
