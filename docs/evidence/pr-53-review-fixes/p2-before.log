@@ -1,0 +1,2 @@
+error: setup commit failed: [Errno 13] Permission denied: '/tmp/tmpvmewv4mg/.github/workflows'; rollback incomplete: pawl.toml: [Errno 13] Permission denied: '/tmp/tmpvmewv4mg/pawl.toml'
+exit: 2 restored: False mode: 0o444

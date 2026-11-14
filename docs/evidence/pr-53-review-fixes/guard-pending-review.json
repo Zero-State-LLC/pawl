@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "tool": "pawl",
+  "version": "0.5.0",
+  "kind": "guard",
+  "status": "error",
+  "error_code": "REPLAY_MIGRATION_INVALID",
+  "exit_code": 2,
+  "generated_at": "2026-11-14T19:32:35+00:00",
+  "error": "REPLAY_MIGRATION_INVALID: requires an independent commit-bound pull-request label event",
+  "base": "651ea6d8c0e11ba7eae5ecb98e5ad822b8293e04",
+  "approved": false,
+  "approval": null,
+  "approval_provenance": null,
+  "config_source": "",
+  "notes": [],
+  "findings": [],
+  "scorecard": {
+    "findings": [],
+    "approval_source": null,
+    "approval_sha": null
+  }
+}
