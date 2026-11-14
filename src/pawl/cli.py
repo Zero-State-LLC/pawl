@@ -273,7 +273,7 @@ def cmd_guard(args: argparse.Namespace) -> int:
             gate.approval is not None,
             args.replay,
             args.ci or in_ci(),
-            by_agent=gate.approval is not None and gate.approval.source == "agent",
+            by_agent=gate.by_agent,
         )
         report.notes = gate.notes + report.notes
         report.approval = gate.approval.to_json() if gate.approval else report.approval
@@ -285,6 +285,7 @@ def cmd_guard(args: argparse.Namespace) -> int:
             "version": __version__,
             "kind": "guard",
             "status": "error",
+            "error_code": getattr(exc, "code", None),
             "exit_code": EXIT_ERROR,
             "generated_at": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
             "error": str(exc),
@@ -603,7 +604,14 @@ def cmd_hook(args: argparse.Namespace) -> int:
             f"{p.code} {p.subject}: {p.message} {', '.join(p.ids[:5])}" for p in report.problems
         ]
         if args.base:
-            g: GuardReport = run_guard(config, args.base, replay=True)
+            guard_gate = resolve(root, args.base, need_baseline=False)
+            g: GuardReport = run_guard(
+                guard_gate.config,
+                args.base,
+                approved=guard_gate.approval is not None,
+                replay=True,
+                by_agent=guard_gate.by_agent,
+            )
             lines += [
                 f"{f.rule} {f.path}: {f.message} Fix: {f.fix_text()}"
                 for f in g.findings
