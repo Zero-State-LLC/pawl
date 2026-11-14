@@ -1,0 +1,77 @@
+{
+  "schema_version": 1,
+  "tool": "pawl",
+  "version": "0.5.0",
+  "kind": "check",
+  "status": "fail",
+  "exit_code": 1,
+  "generated_at": "2026-11-14T19:30:45+00:00",
+  "config_source": "pawl.toml",
+  "environment": {
+    "mode": "inherit",
+    "pass_env": [],
+    "sandbox": false,
+    "disclosure": "Child commands inherit the launcher environment."
+  },
+  "approval": null,
+  "approval_provenance": null,
+  "error": "",
+  "error_code": null,
+  "problems": [
+    {
+      "code": "NEW_FAILURE",
+      "subject": "unit",
+      "message": "1 test(s) fail that the baseline records as passing",
+      "ids": [
+        "tests/test_cli.py::test_init_detects_pytest"
+      ],
+      "ids_total": 1
+    }
+  ],
+  "notes": [
+    "preflight: pawl resolves under src"
+  ],
+  "suites": [
+    {
+      "name": "unit",
+      "adapter": "pytest",
+      "orders": [
+        "default"
+      ],
+      "failures": 1,
+      "baseline_failures": 0,
+      "collected": 492,
+      "baseline_collected": 492,
+      "new_failures": [
+        "tests/test_cli.py::test_init_detects_pytest"
+      ],
+      "fixed": [],
+      "quarantined": [],
+      "seconds": 52.16,
+      "exit_code": 1
+    }
+  ],
+  "metrics": [
+    {
+      "name": "ruff_findings",
+      "value": 0.0,
+      "baseline": 0.0,
+      "direction": "down"
+    }
+  ],
+  "isolation": {
+    "unit": {
+      "tests/test_cli.py::test_init_detects_pytest": "reproduces"
+    }
+  },
+  "scorecard": {
+    "unbaselined_tests": 0,
+    "unbaselined_rate": 0.0,
+    "suite_seconds": {
+      "unit": 52.16
+    }
+  },
+  "next_steps": [
+    "Fix the code so the listed tests pass again. Do not edit, skip, or delete tests. If a test contradicts the specification, run 'pawl escalate' and stop."
+  ]
+}
