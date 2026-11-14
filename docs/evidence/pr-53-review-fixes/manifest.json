@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "observed_date_pt": "2026-11-14",
+  "source_commit": "cf958519cbba63d961da20cc82b304e2cce1ecee",
+  "source_tree": "a8ce354edda2abff79cf96d82ca8dbe33a0ea855",
+  "before_commit": "fb7a5885b2ae4463c5770fb331a256383064bae5",
+  "release_authorized": false,
+  "full_checks": {
+    "3.11.18": {
+      "passed": 504,
+      "skipped": 0,
+      "coverage": 90.44
+    },
+    "3.12.14": {
+      "passed": 504,
+      "skipped": 0,
+      "coverage": 90.44
+    },
+    "3.13.18": {
+      "passed": 504,
+      "skipped": 0,
+      "coverage": 90.44
+    }
+  },
+  "artifacts": {
+    "pawl_gate-0.5.0.tar.gz": "13113377e396a92b0fa8649024b3ed7b20510f77885c8761938725437e7b105c",
+    "pawl_gate-0.5.0-py3-none-any.whl": "a07ec1f8b4b70d2cccaf7fc14f99fadd472e5650daa55062d0a230cc6a4a77ef"
+  },
+  "artifacts_note": "Built from a git archive of the source tree above. Local development artifacts only; no publication. Evidence commit changes only the tightened baseline, debt log and evidence.",
+  "evidence_sha256": {
+    "README.md": "0dbf8169cee9ce1eb7e950171f080ee1bbad3a1b8a455d99c81bfc2f7b6af3fa",
+    "actions-check.log": "b4ac4304f2eeebe846c6dc5efba04fe19d9f8ed61065898623846817f8f39458",
+    "baseline-tighten.json": "df16ac460dfa59bd96af713ac0c93f6f0be6237fe8d584bb87dd87441c3047a7",
+    "full-check-311.log": "d72cf1fe755c7053d9545726cacf6441a89d667dd3d06b424dca4ac713662f27",
+    "full-check-312.log": "cf36c01badba5249cadde9a1b29ce072c212603f0e5e543b851949fa728742ed",
+    "full-check-313.log": "533bd02dc925cf538f3ef4c3e73816436dc34f6be259d6a64d769b70c23b58df",
+    "guard-pending-review.json": "d2690699086fd34251a01932a28a0e29024845d2cfa22cc3540f150813af1e4a",
+    "integrity.json": "88969025af52f3c398eb888361dc9a3d010afdfa4eab46dee271c2189d4337d1",
+    "p1-before.log": "86458c7a01bfa9766ff5ceb557e76a9d81a3251ee06fbfc75b4b9f163278b825",
+    "p2-after.log": "05b0a09b35c79cb349f3c5496983f7d50fece9ed82307b926628a636922baf73",
+    "p2-before.log": "0a949a83598c7f9ed6d6ba4c4b12820bdf6d192dc67385764bd05cf2b07dc916",
+    "p2-regression-before-summary.log": "70f23c8d51eb7167d8b26eaad87006f3ea08b1aef3be981a9dd0a8ab30dd2e8c",
+    "runtime-311.log": "d43f7ef8fe1058167a8a3cd386a77500be7128f2a4aa70980f12882798426a95",
+    "runtime-312.log": "f7fee566829b17158a08fba6b73facd194028e7ca9d23c581130c5b33f347b61",
+    "runtime-313.log": "ea99c1232833c73ce4d92d3f3fba5634f55675fd56df0c493ff0a15bbe5774b7",
+    "self-offline-before.json": "6cb0f27280469338d904cb7422d26632f72f1bd81afad3c46adec1c6bec9deca",
+    "self-offline-final.json": "45418a01d5b1920ac43580f7ad2e234a0d951587d7536aa7026f7d22ff242f48",
+    "targeted-after.log": "236f4c3170d681789e651af68df1439732ffdfe30ab31a6a3af291e08caf7821",
+    "twine.log": "0361b0ec1176509b9b02d723adfc14f3568b71d17a81856a6b3fe6b31b86ce84",
+    "wheel-smoke-311.json": "c27690b71901c5c1a9762e1654ea332b06a70c4ebfec8995c13b0c050b110d09",
+    "wheel-smoke-312.json": "296f42d357e92dc79affae11fddb8a29b51be9f1464929cf5d0a5529907509e5",
+    "wheel-smoke-313.json": "769802495e389c54fb7350c24424fe249a448f8f2851aaf5e906cc65da90da27",
+    "wrong-hash.log": "fa3cf5cbfdcb828d9655c3bf35cc5af3cca7405cc50ce5520e80500ed0237c04",
+    "wrong-version.log": "4d2038e145d6da706deb29e0151b940308598b5d748eb5c16805b4208f2d9de4"
+  },
+  "self_gate": {
+    "passed": 501,
+    "exit_code": 0,
+    "blocked_proxies": true
+  }
+}

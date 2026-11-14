@@ -1,0 +1,7 @@
+{
+  "tests/test_cli.py": "All original bytes and AST statements retained; additions only.",
+  "tests/test_init_transaction.py": "All original bytes and AST statements retained; additions only.",
+  "baseline": "492 -> 501; exactly nine added identities; all previous identities and other gate values retained.",
+  "source_commit": "cf958519cbba63d961da20cc82b304e2cce1ecee",
+  "source_tree": "a8ce354edda2abff79cf96d82ca8dbe33a0ea855"
+}

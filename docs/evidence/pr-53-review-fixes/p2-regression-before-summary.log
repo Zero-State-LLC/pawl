@@ -1,0 +1,12 @@
+E         Expected regex: '; rolled back$'
+E         Actual message: 'setup commit failed: simulated workflow replacement failure; rollback incomplete: pawl.toml: cannot write through a read-only config'
+
+tests/test_init_transaction.py:215: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_init_transaction.py::test_readonly_config_restored_after_late_failure[mkdir-256]
+FAILED tests/test_init_transaction.py::test_readonly_config_restored_after_late_failure[mkdir-292]
+FAILED tests/test_init_transaction.py::test_readonly_config_restored_after_late_failure[mkdir-365]
+FAILED tests/test_init_transaction.py::test_readonly_config_restored_after_late_failure[replace-256]
+FAILED tests/test_init_transaction.py::test_readonly_config_restored_after_late_failure[replace-292]
+FAILED tests/test_init_transaction.py::test_readonly_config_restored_after_late_failure[replace-365]
+6 failed, 1 passed, 13 deselected in 0.71s
