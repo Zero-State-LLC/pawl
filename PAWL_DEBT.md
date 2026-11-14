@@ -48,3 +48,7 @@ file. A human reviews every entry marked LOOSENED.
 ## 2026-12-23 21:07 PST: update (tightened)
 
 - tightened unit: collected 315 -> 345
+
+## 2026-12-23 21:15 PST: update (tightened)
+
+- tightened unit: collected 345 -> 370
