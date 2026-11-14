@@ -70,7 +70,7 @@ def commit_files(root: Path, files: dict[str, bytes], *, force: bool, append: st
     validate_targets(root, list(files), force=force, append=append)
     created_dirs: list[Path] = []
     committed: list[str] = []
-    originals: dict[str, tuple[bytes, int] | None] = {}
+    originals: dict[str, Path] = {}
     with tempfile.TemporaryDirectory(prefix=".pawl-init-", dir=root) as temp:
         stage = Path(temp)
         for index, (name, content) in enumerate(files.items()):
@@ -80,7 +80,6 @@ def commit_files(root: Path, files: dict[str, bytes], *, force: bool, append: st
                 if target.exists()
                 else None
             )
-            originals[name] = original
             staged = stage / str(index)
             staged.write_bytes(content)
             staged.chmod(original[1] if original else 0o644)
@@ -88,6 +87,7 @@ def commit_files(root: Path, files: dict[str, bytes], *, force: bool, append: st
                 backup = stage / f"backup-{index}"
                 backup.write_bytes(original[0])
                 backup.chmod(original[1])
+                originals[name] = backup
         (stage / "journal.json").write_text(json.dumps(list(files)), encoding="utf-8")
         try:
             for index, name in enumerate(files):
@@ -106,14 +106,14 @@ def commit_files(root: Path, files: dict[str, bytes], *, force: bool, append: st
             errors = []
             for name in reversed(committed):
                 target = root / name
-                original = originals[name]
+                saved = originals.get(name)
                 try:
-                    if original is None:
+                    if saved is None:
                         target.unlink()
                     else:
-                        # Use a separate primitive so a failed replace can still recover.
-                        target.write_bytes(original[0])
-                        target.chmod(original[1])
+                        # Replacement needs directory permission, not a writable target.
+                        # The staged backup already has the original bytes and mode.
+                        os.replace(saved, target)
                 except OSError as rollback:
                     errors.append(f"{name}: {rollback}")
             for directory in reversed(created_dirs):

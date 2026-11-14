@@ -177,3 +177,63 @@ def test_symlink_destination_refused(tmp_path: Path) -> None:
     with pytest.raises(PawlError, match="linked"):
         commit_files(tmp_path, {"config": b"changed"}, force=True, append="debt")
     assert target.read_text() == "unchanged"
+
+
+@pytest.mark.parametrize("mode", [0o400, 0o444, 0o555])
+@pytest.mark.parametrize("failure", ["mkdir", "replace"])
+def test_readonly_config_restored_after_late_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: int, failure: str
+) -> None:
+    root = project(tmp_path / "project")
+    config = root / "pawl.toml"
+    config.write_bytes(b"original config\n")
+    config.chmod(mode)
+    before = owned(root)
+    real_mkdir = Path.mkdir
+    real_replace = os.replace
+    real_write = Path.write_bytes
+
+    def fail_mkdir(path: Path, *args: object, **kwargs: object) -> None:
+        if path == root / ".github/workflows" and failure == "mkdir":
+            raise PermissionError("simulated workflow directory failure")
+        real_mkdir(path, *args, **kwargs)  # type: ignore[arg-type]
+
+    def fail_replace(src: object, dst: object) -> None:
+        if Path(str(dst)) == root / ".github/workflows/pawl.yml" and failure == "replace":
+            raise PermissionError("simulated workflow replacement failure")
+        real_replace(src, dst)  # type: ignore[arg-type]
+
+    def readonly_write(path: Path, data: bytes) -> int:
+        # Enforce the same read-only behavior even when pytest runs as root.
+        if path == config:
+            raise PermissionError("cannot write through a read-only config")
+        return real_write(path, data)
+
+    monkeypatch.setattr(Path, "mkdir", fail_mkdir)
+    monkeypatch.setattr(os, "replace", fail_replace)
+    monkeypatch.setattr(Path, "write_bytes", readonly_write)
+    with pytest.raises(PawlError, match=r"; rolled back$"):
+        commit_files(
+            root,
+            {
+                "pawl.toml": b"replacement config\n",
+                "pawl.baseline.json": b"new baseline\n",
+                "PAWL_DEBT.md": b"new debt\n",
+                ".github/workflows/pawl.yml": b"new workflow\n",
+            },
+            force=True,
+            append="PAWL_DEBT.md",
+        )
+    assert owned(root) == before
+    assert config.stat().st_mode & 0o777 == mode
+    assert sorted(path.name for path in root.iterdir()) == ["pawl.toml", "tests"]
+
+
+def test_force_init_preserves_readonly_config_mode(tmp_path: Path) -> None:
+    root = project(tmp_path / "project")
+    config = root / "pawl.toml"
+    config.write_bytes(b"old config\n")
+    config.chmod(0o444)
+    assert main(["--root", str(root), "init", "--force", "--python", sys.executable]) == 0
+    assert 'adapter = "pytest"' in config.read_text()
+    assert config.stat().st_mode & 0o777 == 0o444

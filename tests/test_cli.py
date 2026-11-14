@@ -190,3 +190,44 @@ def test_stop_hook_uses_trusted_base(
     out = json.loads(capsys.readouterr().out)
     assert out["decision"] == "block"
     assert "NEW_FAILURE" in out["reason"] and "BASELINE_LOOSENED" in out["reason"]
+
+
+@pytest.fixture(autouse=True)
+def cli_release_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CLI orchestration tests use deterministic release metadata, never live PyPI."""
+    import pawl.init as init_module
+
+    monkeypatch.setattr(init_module, "pypi_hashes", lambda version: ("a" * 64, "b" * 64))
+
+
+def test_init_detects_pytest_without_network(
+    demo_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import urllib.request
+
+    def blocked(*args: object, **kwargs: object) -> None:
+        pytest.fail("CLI detection must not request live release metadata")
+
+    monkeypatch.setattr(urllib.request, "urlopen", blocked)
+    test_init_detects_pytest(demo_repo)
+    workflow = (demo_repo / ".github/workflows/pawl.yml").read_text()
+    assert "a" * 64 in workflow
+    assert "b" * 64 in workflow
+
+
+def test_init_hash_failure_still_fails_closed(
+    demo_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import pawl.init as init_module
+    from pawl.errors import ConfigError
+
+    def unavailable(version: str) -> tuple[str, str]:
+        raise ConfigError("offline release metadata")
+
+    names = ("pawl.toml", "pawl.baseline.json", "PAWL_DEBT.md")
+    before = {name: (demo_repo / name).read_bytes() for name in names}
+    monkeypatch.setattr(init_module, "pypi_hashes", unavailable)
+    assert run(demo_repo, "init", "--github", "--force") == 2
+    assert {name: (demo_repo / name).read_bytes() for name in names} == before
+    assert not (demo_repo / ".github").exists()
+    assert not list(demo_repo.glob(".pawl-init-*"))
