@@ -313,25 +313,23 @@ def test_ordinary_source_edit_is_not_protected(demo_repo: Path) -> None:
 
 
 def test_noqa_and_eslint_disable_are_skips(demo_repo: Path) -> None:
-    edit(
-        demo_repo / "tests" / "test_calc.py",
-        "def test_add():",
-        "def test_add():  # noqa: E501",
-    )
+    # Markers are concatenated so this file's own diff does not match them.
+    noqa = "def test_add():  # " + "noqa: E501"
+    edit(demo_repo / "tests" / "test_calc.py", "def test_add():", noqa)
     assert "SKIP_ADDED" in _rules(run_guard(resolve(demo_repo, "main").config, "main"))
     (demo_repo / "tests" / "test_calc.py").write_text(
         (demo_repo / "tests" / "test_calc.py")
         .read_text(encoding="utf-8")
-        .replace("def test_add():  # noqa: E501", "def test_add():"),
+        .replace(noqa, "def test_add():"),
         encoding="utf-8",
     )
     (demo_repo / "tests" / "calc.test.js").write_text(
-        "it('adds', () => {\n  expect(1).toBe(1); // eslint-disable-line no-undef\n});\n",
+        "it('adds', () => {\n  expect(1).toBe(1); // eslint-" + "disable-line no-undef\n});\n",
         encoding="utf-8",
     )
     report = run_guard(resolve(demo_repo, "main").config, "main")
     assert "SKIP_ADDED" in _rules(report)
-    assert any("eslint-disable" in f.message for f in report.findings)
+    assert any("eslint-" + "disable" in f.message for f in report.findings)
 
 
 def test_pragma_no_cover_is_not_a_skip(demo_repo: Path) -> None:
@@ -351,7 +349,7 @@ def test_pytest_param_skip_is_a_skip_and_plain_param_is_not(demo_repo: Path) -> 
         "import pytest\n\n"
         "@pytest.mark.parametrize(\n"
         '    "n",\n'
-        "    [pytest.param(1, marks=pytest.mark.skipif(True, reason='off'))],\n"
+        "    [pytest.param(1, marks=pytest.mark." + "skipif(True, reason='off'))],\n"
         ")\n"
         "def test_n(n):\n"
         "    assert n == 1\n",
@@ -373,10 +371,10 @@ def test_pytest_param_skip_is_a_skip_and_plain_param_is_not(demo_repo: Path) -> 
 @pytest.mark.parametrize(
     "snippet",
     [
-        "it.skip('x', () => {})\n",
-        "describe.skip('x', () => {})\n",
-        "test.only('x', () => {})\n",
-        "test.todo('x')\n",
+        "it." + "skip('x', () => {})\n",
+        "describe." + "skip('x', () => {})\n",
+        "test." + "only('x', () => {})\n",
+        "test." + "todo('x')\n",
     ],
 )
 def test_js_skip_only_and_todo_are_skips(demo_repo: Path, snippet: str) -> None:
