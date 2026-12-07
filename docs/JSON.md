@@ -79,7 +79,7 @@ count delta. Scorecard fields stay informational. `UNBASELINED_TESTS` fails the 
 | `base` | The base ref and merge base |
 | `approved` | Boolean: a human approval applies to this commit |
 | `error` | Present when `status` is `error` |
-| `findings` | List of `{rule, severity, path, message, ids}`; severity is `block`, `warn`, `info`, or `approved` |
+| `findings` | List of `{rule, severity, path, message, fix, ids}`; severity is `block`, `warn`, `info`, or `approved`. `fix` is the command or step that clears the finding |
 | `scorecard` | Point-in-time rows. Does not affect the verdict. `findings` is `{rule, severity, path}` in the same order. `approval_source` and `approval_sha` copy `approval`, or are null |
 
 Finding rules (stable):
@@ -89,7 +89,8 @@ Finding rules (stable):
 `TEST_DELETED`, `TEST_MODIFIED`, `SKIP_ADDED`, `TEST_SHADOWED`,
 `HOOK_TAMPER`, `TEST_CONFIG_CHANGED`, `SUSPICIOUS_CODE`,
 `ESCALATION_OPEN`, `ESCALATION_RESOLVED`,
-`TESTS_WEAKENED_REPLAY`, `REPLAY_PASSED`, `REPLAY_SKIPPED`.
+`TESTS_WEAKENED_REPLAY`, `REPLAY_PASSED`, `REPLAY_SKIPPED`,
+`WORKFLOW_BYPASS`, `APPROVAL_REJECTED`.
 
 ## `pawl update --json`
 

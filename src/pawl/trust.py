@@ -26,9 +26,11 @@ from pathlib import Path
 from typing import Any
 
 from pawl.baseline import Baseline, check_quarantine, load_baseline, parse_baseline, stricter
+from pawl.check import in_ci
 from pawl.config import CONFIG_NAME, Config, GuardConfig, load_config, parse_config
 from pawl.errors import ConfigError
 from pawl.gitutil import git, merge_base, prefix, show
+from pawl.guard import loosening_lacks_reason
 
 
 @dataclass
@@ -173,6 +175,36 @@ class TrustedGate:
 
 DEFAULT_APPROVAL_LABEL = GuardConfig().approval_label
 
+_CI_BYPASS_APPROVED = (
+    "CI_BYPASS: --approved is refused in CI. "
+    "The only approval is the pawl-approved label applied by a listed human "
+    "approver to this commit. Fix the finding, run 'pawl escalate', or ask that "
+    "human to apply the label."
+)
+_CI_BYPASS_BOOTSTRAP = (
+    "CI_BYPASS: --bootstrap is refused in CI. "
+    "Adding Pawl needs the pawl-approved label on this commit. "
+    "Fix the finding, run 'pawl escalate', or ask a listed approver to apply the label."
+)
+_LOOSEN_REASON = (
+    "approval rejected: this change loosens the ratchet and the debt log has no "
+    "LOOSENED entry with a Reason. Run 'pawl update --loosen --reason \"why\"', "
+    "then have a listed approver apply the pawl-approved label to this commit."
+)
+
+
+def refuse_ci_bypass(*, approved: bool, bootstrap: bool, ci_flag: bool = False) -> None:
+    """Refuse local override flags when this run is CI.
+
+    CI is ``--ci``, a truthy ``CI`` variable, or a truthy ``GITHUB_ACTIONS``.
+    """
+    if not (ci_flag or in_ci()):
+        return
+    if approved:
+        raise ConfigError(_CI_BYPASS_APPROVED)
+    if bootstrap:
+        raise ConfigError(_CI_BYPASS_BOOTSTRAP)
+
 
 def resolve(
     root: Path,
@@ -191,6 +223,7 @@ def resolve(
     gate definition cannot be established.
     """
     today = today or dt.date.today()
+    refuse_ci_bypass(approved=approved, bootstrap=bootstrap)
     gate = _resolve(
         root,
         ref,
@@ -242,6 +275,12 @@ def _resolve(
     else:
         approval, why = label_approval(label, root, approvers, refuse_pr_author=refuse_author)
         label_note = [why] if why else []
+    if approval is not None:
+        baseline_name = base_cfg.baseline if base_cfg is not None else head.baseline
+        debt_name = base_cfg.debt_log if base_cfg is not None else head.debt_log
+        if loosening_lacks_reason(root, ref, baseline_name, debt_name):
+            label_note.append(_LOOSEN_REASON)
+            approval = None
     if approval is not None and not need_baseline and base_cfg is not None:
         # The guard keeps the base rules when approved: its findings are the
         # record of what the human approved, so the branch must not shape them.

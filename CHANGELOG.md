@@ -6,6 +6,30 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-07
+
+### Hardening
+
+- `guard.approvers` and `guard.refuse_pr_author` are on in this repository.
+  Only the listed logins can satisfy `pawl-approved`, and the pull request
+  author cannot approve their own PR. `pawl init --github` writes both
+  settings commented, with guidance. A loosening is rejected unless
+  `PAWL_DEBT.md` gains a LOOSENED entry with a Reason
+  (`pawl update --loosen --reason "..."`). Enforces ADR 0005.
+- `--approved` and `--bootstrap` are refused in CI (`CI`, `GITHUB_ACTIONS`,
+  or `--ci`). The gate workflow is linted for `continue-on-error: true`,
+  `|| true`, `if: false`, those flags, and a missing pawl job. Enforces ADR 0003.
+- The default protected set includes gate code (`src/pawl/**`), the pawl
+  workflow, `pyproject.toml`, `package.json`, and vitest and jest configs.
+  `protected` still replaces the list and `extra_protected` still appends.
+  Enforces ADR 0004.
+- Development installs pin pytest 9.1.1. Pytest 9.2 rewrites one parametrized
+  node id, which the baseline still records under the 9.1.1 spelling.
+- Every guard finding names the fix. New skip signals: `# noqa` and
+  `eslint-disable` on test lines, and `pytest.param` marks of skip, skipif,
+  or xfail. `# pragma: no cover` is not a skip. `it.skip`, `describe.skip`,
+  `.only`, and `test.todo` stay blocked.
+
 ## [0.5.0] - 2026-10-13
 
 ### Fixed
@@ -232,7 +256,8 @@ a regression test in `tests/test_regressions.py`.
 - The agent contract says to finish the possible work before escalating, based
   on the live trial.
 
-[Unreleased]: https://github.com/Zero-State-LLC/pawl/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/Zero-State-LLC/pawl/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/Zero-State-LLC/pawl/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Zero-State-LLC/pawl/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/Zero-State-LLC/pawl/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Zero-State-LLC/pawl/compare/v0.3.0...v0.4.0

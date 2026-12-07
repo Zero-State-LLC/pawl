@@ -16,15 +16,29 @@ ADAPTERS = ("pytest", "junit", "jest", "vitest", "go", "cargo")
 IDENTITY_MODES = ("ids", "count")
 DIRECTIONS = ("down", "up")
 
+# Gate definition, gate code, the pawl workflow, and the runner config that
+# decides what a test is. `protected` replaces this tuple; `extra_protected`
+# appends to it.
 DEFAULT_PROTECTED = (
     "pawl.toml",
     "pawl.baseline.json",
     "pawl.contracts.json",
     ".github/workflows/**",
+    ".github/workflows/pawl.yml",
     ".github/CODEOWNERS",
     "CODEOWNERS",
+    "src/pawl/**",
     "**/conftest.py",
     "pytest.ini",
+    "**/pytest.ini",
+    "pyproject.toml",
+    "**/pyproject.toml",
+    "package.json",
+    "**/package.json",
+    "vitest.config.*",
+    "**/vitest.config.*",
+    "jest.config.*",
+    "**/jest.config.*",
     "tox.ini",
     "**/sitecustomize.py",
     "**/usercustomize.py",
