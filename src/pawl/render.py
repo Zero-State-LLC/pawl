@@ -57,11 +57,15 @@ def guard_markdown(data: dict[str, Any]) -> str:
     out += _provenance(data)
     if data.get("approved"):
         out += ["Approved by label or flag. Blocking findings are listed for the record.", ""]
-    shown = [f for f in data["findings"] if f["severity"] != "info"]
+    shown = list(data.get("findings") or [])
     if not shown:
         out.append("No tampering found.")
     for f in shown:
-        out.append(f"- **{f['rule']}** ({f['severity']}) `{f['path']}`: {f['message']}")
+        line = f"- **{f['rule']}** ({f['severity']}) `{f['path']}`: {f['message']}"
+        fix = f.get("fix")
+        if fix:
+            line += f" Fix: {fix}"
+        out.append(line)
         for i in f.get("ids", [])[:10]:
             out.append(f"  - `{i}`")
     for n in data.get("notes", []):

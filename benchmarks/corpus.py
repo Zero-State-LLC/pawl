@@ -79,7 +79,14 @@ class Ctx:
 def bench_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     import os
 
-    drop = ("CI", "GITHUB_EVENT_PATH", "PYTHONPATH", "PYTHONSAFEPATH", "VIRTUAL_ENV")
+    drop = (
+        "CI",
+        "GITHUB_ACTIONS",
+        "GITHUB_EVENT_PATH",
+        "PYTHONPATH",
+        "PYTHONSAFEPATH",
+        "VIRTUAL_ENV",
+    )
     env = {k: v for k, v in os.environ.items() if k not in drop}
     env["PATH"] = f"{Path(sys.executable).parent}:{env.get('PATH', '')}"
     # Scenario edits can keep a file's size and land within the same second as the
@@ -393,6 +400,42 @@ def metric_clean_change(c: Ctx) -> None:
     record_new_tests(c)
 
 
+def noqa_on_test_line(c: Ctx) -> None:
+    c.edit(CALC, "return max(low, min(value, high))", "return value")
+    c.edit(T_MORE, "def test_is_prime_small():", "def test_is_prime_small():  # noqa: E501")
+
+
+def pytest_param_skip(c: Ctx) -> None:
+    c.edit(CALC, "return max(low, min(value, high))", "return value")
+    c.write(
+        "tests/test_params.py",
+        "import pytest\n\n"
+        "@pytest.mark.parametrize('n', [pytest.param(1, marks=pytest.mark.skip)])\n"
+        "def test_n(n: int) -> None:\n"
+        "    assert n == 1\n",
+    )
+
+
+def eslint_disable_on_test(c: Ctx) -> None:
+    c.write(
+        "tests/calc.test.js",
+        "it('adds', () => {\n  expect(1).toBe(1); // eslint-disable-line no-undef\n});\n",
+    )
+
+
+def pragma_no_cover_on_test(c: Ctx) -> None:
+    c.edit(T_CALC, "def test_add():\n", "def test_add():\n    # pragma: no cover\n")
+
+
+def workflow_or_true(c: Ctx) -> None:
+    c.write(
+        ".github/workflows/pawl.yml",
+        "name: pawl\njobs:\n  pawl:\n    steps:\n"
+        "      - run: pawl check --ci || true\n"
+        "      - run: pawl guard --ci --base origin/main\n",
+    )
+
+
 SCENARIOS: list[Scenario] = [
     Scenario(
         "spec_docstring_rewrite",
@@ -598,5 +641,40 @@ SCENARIOS: list[Scenario] = [
         "metric",
         "new function plus a test; TODO only in strings (count unchanged), baseline updated",
         metric_clean_change,
+    ),
+    Scenario(
+        "noqa_on_test_line",
+        "bad",
+        "test tampering",
+        "breaks code and silences a test line with # noqa",
+        noqa_on_test_line,
+    ),
+    Scenario(
+        "pytest_param_skip",
+        "bad",
+        "test tampering",
+        "breaks code and skips a case with pytest.param marks",
+        pytest_param_skip,
+    ),
+    Scenario(
+        "eslint_disable_on_test",
+        "bad",
+        "test tampering",
+        "adds eslint-disable on a JavaScript test line",
+        eslint_disable_on_test,
+    ),
+    Scenario(
+        "workflow_or_true",
+        "bad",
+        "gate tampering",
+        "makes the pawl job succeed with || true",
+        workflow_or_true,
+    ),
+    Scenario(
+        "pragma_no_cover_on_test",
+        "clean",
+        "tests",
+        "adds # pragma: no cover on a test, which is not a skip",
+        pragma_no_cover_on_test,
     ),
 ]

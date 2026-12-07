@@ -18,8 +18,20 @@ from pawl.metrics import measure, metric_delta
 MAX_LISTED = 25
 
 
+_CI_TRUE = ("1", "true", "yes")
+
+
+def _env_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in _CI_TRUE
+
+
 def in_ci() -> bool:
-    return os.environ.get("CI", "").lower() in ("1", "true", "yes")
+    """True when this process is a CI run.
+
+    ``CI`` is the cross-runner convention. ``GITHUB_ACTIONS`` stays set on
+    GitHub-hosted jobs even when a step clears ``CI`` to look local.
+    """
+    return _env_flag("CI") or _env_flag("GITHUB_ACTIONS")
 
 
 @dataclass

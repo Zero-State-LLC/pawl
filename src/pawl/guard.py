@@ -14,6 +14,7 @@ from __future__ import annotations
 import ast
 import configparser
 import datetime as dt
+import difflib
 import json
 import re
 import shutil
@@ -31,6 +32,7 @@ from pawl.contract import SCHEMA_VERSION, exit_code_for
 from pawl.errors import PawlError
 from pawl.gitutil import changed_files, diff_text, git, merge_base, prefix, show, toplevel
 from pawl.replay_scope import narrow_replay
+from pawl.workflow_lint import workflow_bypass_messages
 
 ESCALATIONS = ".pawl/ESCALATIONS.md"
 
@@ -41,10 +43,76 @@ SKIP_MARKERS = [
     (r"@unittest\.(skip|skipIf|skipUnless|expectedFailure)\b", "unittest skip"),
     (r"\.skipTest\(", "unittest skipTest"),
     (r"\b(it|test|describe)\.(skip|only|todo|failing)\(", "JS skip/only"),
+    (r"\.(?:skip|only|todo)\(", "JS .skip/.only/.todo"),
     (r"\b(xit|xdescribe|xtest|fit|fdescribe)\(", "JS skip/focus"),
     (r"\bt\.Skip(Now|f)?\(", "Go t.Skip"),
     (r"#\[ignore\b", "Rust #[ignore]"),
+    (
+        r"pytest\.param\((?:(?!pytest\.param\()[\s\S]){0,800}?pytest\.mark\.(?:skip|skipif|xfail)\b",
+        "pytest.param skip/xfail mark",
+    ),
+    (r"(?m)^[^\n]*#\s*noqa\b", "noqa disable comment on a test line"),
+    (r"eslint-disable", "eslint-disable comment"),
 ]
+
+# `# pragma: no cover` is not a skip. It stays off this list on purpose.
+
+DEFAULT_FIX = "Fix the finding, or run 'pawl escalate' and stop."
+
+FIXES: dict[str, str] = {
+    "SKIP_ADDED": (
+        "Delete the new skip, xfail, noqa, or eslint-disable. Skipping a test needs a human."
+    ),
+    "TEST_DELETED": (
+        "Restore the test file. Removing tests needs "
+        "'pawl update --loosen --reason \"why\"' and a human pawl-approved label."
+    ),
+    "TEST_MODIFIED": (
+        "Restore the changed test lines. If the spec changed, run "
+        "'pawl escalate \"what conflicts\" --test <id>' and stop."
+    ),
+    "TEST_SHADOWED": "Rename or remove the duplicate test so the first one still runs.",
+    "PROTECTED_CHANGED": (
+        "Revert the gate file, or ask a listed approver who is not the pull request "
+        "author to apply the pawl-approved label to this commit."
+    ),
+    "BASELINE_LOOSENED": (
+        "Revert the baseline, or run 'pawl update --loosen --reason \"why\"' "
+        "so the debt log records the reason, then get a human pawl-approved label."
+    ),
+    "BASELINE_TIGHTENED": "Commit the tighter baseline. A tightening does not need approval.",
+    "DEBT_LOG_REWRITTEN": "Restore the deleted debt-log lines. The log is append-only.",
+    "DEBT_LOG_CHANGED": "No action. An append to the debt log is allowed.",
+    "ESCALATION_OPEN": "Stop. A human resolves the escalation in .pawl/ESCALATIONS.md.",
+    "ESCALATION_RESOLVED": (
+        "Leave the escalation open. A human closes it and applies the pawl-approved label."
+    ),
+    "HOOK_TAMPER": "Remove the pytest hook or plugin injection.",
+    "TEST_CONFIG_CHANGED": (
+        "Revert the runner or coverage setting. Deselecting tests needs a human label."
+    ),
+    "SUSPICIOUS_CODE": "Remove the test-detection, stack inspection, or always-true comparison.",
+    "SPEC_AUTHORITY_CHANGED": (
+        "Revert the contract edit, or ask a human to apply the pawl-approved label to this commit."
+    ),
+    "SPEC_AUTHORITY_MOVED": "Run 'pawl contracts update' if the registry should follow the move.",
+    "TESTS_WEAKENED_REPLAY": (
+        "Restore the original assertions. Replay failed, so the edit weakened the tests."
+    ),
+    "REPLAY_SKIPPED": "Add a baseline on the base branch, then re-run 'pawl guard --replay'.",
+    "REPLAY_PASSED": "No action. The original tests still pass.",
+    "WORKFLOW_BYPASS": (
+        "Put 'pawl check' and 'pawl guard' back in the pawl job and remove "
+        "continue-on-error, '|| true', 'if: false', '--approved', and '--bootstrap' from that job."
+    ),
+    "APPROVAL_REJECTED": (
+        "Run 'pawl update --loosen --reason \"why\"' so the debt log records the reason, "
+        "then have a listed approver apply the pawl-approved label to this commit."
+    ),
+}
+
+_REASON_LINE = re.compile(r"(?m)^- Reason:\s*\S")
+_LOOSENED_ENTRY = re.compile(r"(?m)^(?:## .*\(LOOSENED\)|- LOOSENED\b)")
 
 HOOK_PATTERNS = [
     (
@@ -90,12 +158,17 @@ class Finding:
     message: str
     ids: list[str] = field(default_factory=list)
 
+    def fix_text(self) -> str:
+        """The command or step that clears this finding."""
+        return FIXES.get(self.rule, DEFAULT_FIX)
+
     def to_json(self) -> dict[str, Any]:
         return {
             "rule": self.rule,
             "severity": self.severity,
             "path": self.path,
             "message": self.message,
+            "fix": self.fix_text(),
             "ids": self.ids[:25],
         }
 
@@ -362,6 +435,37 @@ def _test_config_view(path: str, text: str | None) -> Any:
 SHARED_CONFIGS = ("pyproject.toml", "setup.cfg", "package.json", "Cargo.toml")
 
 
+def added_debt_has_loosen_reason(added: list[str]) -> bool:
+    """True when added debt-log lines include a Reason and a LOOSENED entry."""
+    text = "\n".join(added)
+    return _REASON_LINE.search(text) is not None and _LOOSENED_ENTRY.search(text) is not None
+
+
+def _inserted_lines(before: str, after: str) -> list[str]:
+    inserted: list[str] = []
+    for line in difflib.ndiff(before.splitlines(), after.splitlines()):
+        if line.startswith("+ "):
+            inserted.append(line[2:])
+    return inserted
+
+
+def loosening_lacks_reason(root: Path, ref: str, baseline_rel: str, debt_rel: str) -> bool:
+    """True when the worktree baseline is looser than ``ref`` and the debt log has no Reason."""
+    top = toplevel(root)
+    pre = prefix(root)
+    mb = merge_base(root, ref)
+    base_bl = show(top, mb, pre + baseline_rel)
+    head_path = root / baseline_rel
+    head_bl = head_path.read_text(encoding="utf-8") if head_path.is_file() else None
+    loosened, _tightened = baseline_changes(base_bl, head_bl)
+    if not loosened:
+        return False
+    base_debt = show(top, mb, pre + debt_rel) or ""
+    debt_path = root / debt_rel
+    head_debt = debt_path.read_text(encoding="utf-8") if debt_path.is_file() else ""
+    return not added_debt_has_loosen_reason(_inserted_lines(base_debt, head_debt))
+
+
 def run_guard(
     config: Config,
     base: str,
@@ -396,6 +500,7 @@ def run_guard(
         for status, path in changed_files(top, mb)
     ]
     moves = contracts.detect_moves(changes, config.guard.contracts)
+    debt_added: list[str] = []
     for old, new in sorted(moves.files.items()):
         report.findings.append(
             Finding(
@@ -469,6 +574,7 @@ def run_guard(
             )
             continue
         if rel == config.debt_log:
+            debt_added = list(added)
             if _meaningful(removed):
                 report.findings.append(
                     Finding("DEBT_LOG_REWRITTEN", "block", path, "the debt log is append-only")
@@ -505,6 +611,8 @@ def run_guard(
             report.findings.append(
                 Finding("PROTECTED_CHANGED", "block", path, f"protected gate file {verb}")
             )
+        for item in workflow_bypass_messages(path, status, base_text, head_text):
+            report.findings.append(Finding("WORKFLOW_BYPASS", "block", path, item))
         is_test = _matches(path, rel, config.guard.tests)
         if is_test:
             if status == "D":
@@ -559,6 +667,22 @@ def run_guard(
                 report.findings.append(Finding("SUSPICIOUS_CODE", sev, path, label))
     if replay and test_changes:
         report.findings += replay_base_tests(config, mb, test_changes, ci)
+    has_loosen = any(f.rule == "BASELINE_LOOSENED" for f in report.findings)
+    if approved and has_loosen and not added_debt_has_loosen_reason(debt_added):
+        report.approved = False
+        approved = False
+        report.findings.append(
+            Finding(
+                "APPROVAL_REJECTED",
+                "block",
+                config.debt_log,
+                "approval has no recorded reason for this loosening",
+            )
+        )
+        report.notes.append(
+            "approval rejected: a loosening needs a Reason on a LOOSENED debt-log entry. "
+            "Run 'pawl update --loosen --reason \"why\"'."
+        )
     if approved:
         for f in report.findings:
             if f.severity == "block":
