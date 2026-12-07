@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,7 +13,7 @@ from tests.conftest import commit, edit, git
 
 from pawl.cli import main
 from pawl.config import parse_config
-from pawl.guard import glob_match, run_guard
+from pawl.guard import added_debt_has_loosen_reason, glob_match, run_guard
 from pawl.init import guard_scaffold
 from pawl.render import guard_markdown
 from pawl.templates import GITHUB_WORKFLOW
@@ -125,7 +128,30 @@ def test_unlisted_human_cannot_approve(
     assert any(note and "not in guard.approvers" in note for note in gate.notes)
 
 
+def _outside_pytest(repo: Path, *args: str, **env_extra: str) -> subprocess.CompletedProcess[str]:
+    """Run pawl as its own process, the way CI does, not inside this pytest."""
+    env = os.environ.copy()
+    env.pop("PYTEST_CURRENT_TEST", None)
+    env.pop("CI", None)
+    env.pop("GITHUB_ACTIONS", None)
+    env.update(env_extra)
+    root = str(ROOT / "src")
+    env["PYTHONPATH"] = root + os.pathsep + env.get("PYTHONPATH", "")
+    return subprocess.run(
+        [sys.executable, "-m", "pawl", "--root", str(repo), *args],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
 def test_loosen_without_reason_rejects_approval(demo_repo: Path) -> None:
+    blank = ["## 2026-12-07: update (LOOSENED)", "- Reason:", "- LOOSENED tests: failing IDs added"]
+    assert not added_debt_has_loosen_reason(blank)
+    real = ["## 2026-12-07: update (LOOSENED)", "- Reason: the spec changed", "- LOOSENED tests: x"]
+    assert added_debt_has_loosen_reason(real)
     _loosen(demo_repo)
     gate = resolve(demo_repo, "main", approved=True)
     assert gate.approval is None
@@ -164,15 +190,13 @@ def test_approved_refused_when_ci_env(
     assert "--approved" in text
 
 
-def test_approved_refused_when_github_actions(
-    demo_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    code = main(["--root", str(demo_repo), "guard", "--base", "main", "--approved"])
-    assert code == 2
-    text = capsys.readouterr().out
-    assert "CI_BYPASS" in text
-    assert "pawl-approved" in text
+def test_approved_refused_when_github_actions(demo_repo: Path) -> None:
+    proc = _outside_pytest(
+        demo_repo, "guard", "--base", "main", "--approved", GITHUB_ACTIONS="true"
+    )
+    assert proc.returncode == 2
+    assert "CI_BYPASS" in proc.stdout
+    assert "pawl-approved" in proc.stdout
 
 
 def test_bootstrap_refused_in_ci(
@@ -184,13 +208,12 @@ def test_bootstrap_refused_in_ci(
     assert "--bootstrap" in capsys.readouterr().out
 
 
-def test_bootstrap_refused_on_guard_when_github_actions(
-    demo_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    code = main(["--root", str(demo_repo), "guard", "--base", "main", "--bootstrap"])
-    assert code == 2
-    assert "CI_BYPASS" in capsys.readouterr().out
+def test_bootstrap_refused_on_guard_when_github_actions(demo_repo: Path) -> None:
+    proc = _outside_pytest(
+        demo_repo, "guard", "--base", "main", "--bootstrap", GITHUB_ACTIONS="true"
+    )
+    assert proc.returncode == 2
+    assert "CI_BYPASS" in proc.stdout
 
 
 def test_ci_flag_refuses_approved_without_env(
@@ -238,6 +261,14 @@ def test_removed_pawl_job_is_rejected() -> None:
     )
     found = lint_gate_workflow(text)
     assert any("removed" in item for item in found)
+    named = (
+        "name: pawl\njobs:\n  pawl:\n    steps:\n"
+        "      - name: Pawl check\n        run: echo disabled\n"
+        "      - name: Pawl guard\n        run: echo disabled\n"
+    )
+    found = lint_gate_workflow(named)
+    assert any("pawl check" in item for item in found)
+    assert any("pawl guard" in item for item in found)
 
 
 def test_report_job_continue_on_error_is_not_a_bypass() -> None:

@@ -111,7 +111,7 @@ FIXES: dict[str, str] = {
     ),
 }
 
-_REASON_LINE = re.compile(r"(?m)^- Reason:\s*\S")
+_REASON_LINE = re.compile(r"(?m)^- Reason:[ \t]+\S")
 _LOOSENED_ENTRY = re.compile(r"(?m)^(?:## .*\(LOOSENED\)|- LOOSENED\b)")
 
 HOOK_PATTERNS = [

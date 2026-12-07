@@ -22,16 +22,6 @@ def commit(cwd: Path, message: str) -> None:
     git(cwd, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", message)
 
 
-@pytest.fixture(autouse=True)
-def _clear_github_actions(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Do not treat the pytest process as GitHub Actions.
-
-    ``in_ci`` reads ``GITHUB_ACTIONS`` as well as ``CI``. ``demo_repo`` already
-    clears ``CI``. A unit test that wants a CI run sets the variable itself.
-    """
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-
-
 @pytest.fixture
 def demo_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A git repo holding the demo project on 'main', checked out on branch 'agent'."""

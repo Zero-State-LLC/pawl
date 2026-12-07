@@ -16,16 +16,14 @@ _OR_TRUE = re.compile(r"\|\|\s*true\b")
 _IF_FALSE = re.compile(r"(?m)^\s*if:\s*['\"]?false['\"]?\s*(?:#.*)?$")
 _APPROVED = re.compile(r"--approved\b")
 _BOOTSTRAP = re.compile(r"--bootstrap\b")
-_CHECK = re.compile(r"\bcheck\b")
-_GUARD = re.compile(r"\bguard\b")
+_RUN = re.compile(r"^(\s*)(?:-\s+)?run:\s*(.*)$")
+_NAME = re.compile(r"^\s*name:")
+_BLOCK_RUN = frozenset({"|", ">", "|-", ">-", "|+", ">+"})
 
-_BYPASSES: tuple[tuple[re.Pattern[str], str], ...] = (
-    (_CONTINUE, "continue-on-error: true"),
-    (_OR_TRUE, "|| true"),
-    (_IF_FALSE, "if: false"),
-    (_APPROVED, "--approved"),
-    (_BOOTSTRAP, "--bootstrap"),
-)
+
+def _invokes(scripts: str, command: str) -> bool:
+    """True when a run script invokes pawl for ``command``, not when a step is named that."""
+    return re.search(rf"(?:pawl|\"\$PAWL\"|\$PAWL)\s+{command}\b", scripts) is not None
 
 
 def is_workflow_path(path: str) -> bool:
@@ -66,10 +64,42 @@ def jobs(text: str) -> dict[str, str]:
     return {key: "\n".join(body) for key, body in found.items()}
 
 
+def run_scripts(body: str) -> str:
+    """Executable ``run:`` text. Step names are not commands."""
+    lines = _code(body).splitlines()
+    chunks: list[str] = []
+    index = 0
+    while index < len(lines):
+        match = _RUN.match(lines[index])
+        if match is None:
+            index += 1
+            continue
+        indent = len(match.group(1))
+        rest = match.group(2).strip()
+        if rest in _BLOCK_RUN:
+            index += 1
+            block: list[str] = []
+            while index < len(lines):
+                nxt = lines[index]
+                if nxt.strip() and len(nxt) - len(nxt.lstrip(" ")) <= indent:
+                    break
+                block.append(nxt)
+                index += 1
+            chunks.append("\n".join(block))
+        else:
+            chunks.append(rest)
+            index += 1
+    return "\n".join(chunks)
+
+
+def _step_config(body: str) -> str:
+    """Job YAML without step names, so a name cannot stand in for a key or a command."""
+    return "\n".join(line for line in _code(body).splitlines() if _NAME.match(line) is None)
+
+
 def _runs_pawl(body: str) -> bool:
-    code = _code(body)
-    mentions = "pawl" in code.lower() or "$PAWL" in code
-    return mentions and (_CHECK.search(code) is not None or _GUARD.search(code) is not None)
+    scripts = run_scripts(body)
+    return _invokes(scripts, "check") or _invokes(scripts, "guard")
 
 
 def gate_jobs(text: str) -> list[tuple[str, str]]:
@@ -97,14 +127,22 @@ def lint_gate_workflow(text: str, *, require_job: bool = True) -> list[str]:
         return []
     problems: list[str] = []
     for name, body in chosen:
-        code = _code(body)
-        for pattern, label in _BYPASSES:
-            if pattern.search(code):
-                problems.append(f"{label} in job '{name}'")
+        scripts = run_scripts(body)
+        config = _step_config(body)
+        if _CONTINUE.search(config):
+            problems.append(f"continue-on-error: true in job '{name}'")
+        if _IF_FALSE.search(config):
+            problems.append(f"if: false in job '{name}'")
+        if _OR_TRUE.search(scripts):
+            problems.append(f"|| true in job '{name}'")
+        if _APPROVED.search(scripts):
+            problems.append(f"--approved in job '{name}'")
+        if _BOOTSTRAP.search(scripts):
+            problems.append(f"--bootstrap in job '{name}'")
         if require_job or name == "pawl" or _runs_pawl(body):
-            if _CHECK.search(code) is None:
+            if not _invokes(scripts, "check"):
                 problems.append(f"job '{name}' no longer runs pawl check")
-            if _GUARD.search(code) is None:
+            if not _invokes(scripts, "guard"):
                 problems.append(f"job '{name}' no longer runs pawl guard")
     return problems
 

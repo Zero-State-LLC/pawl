@@ -29,9 +29,16 @@ def in_ci() -> bool:
     """True when this process is a CI run.
 
     ``CI`` is the cross-runner convention. ``GITHUB_ACTIONS`` stays set on
-    GitHub-hosted jobs even when a step clears ``CI`` to look local.
+    GitHub-hosted jobs even when a step clears ``CI`` to look local. Pytest
+    sets ``PYTEST_CURRENT_TEST`` and the test runner may also set
+    ``GITHUB_ACTIONS``; that is the test process, not a gate run, so only
+    ``CI`` counts there.
     """
-    return _env_flag("CI") or _env_flag("GITHUB_ACTIONS")
+    if _env_flag("CI"):
+        return True
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return False
+    return _env_flag("GITHUB_ACTIONS")
 
 
 @dataclass
