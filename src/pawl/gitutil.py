@@ -57,17 +57,12 @@ def changed_files(root: Path, base: str) -> list[tuple[str, str]]:
     Status is A, M, D. Renames are reported as a delete plus an add so a rename
     out of the collected pattern is visible.
     """
-    out = git(root, "diff", "--name-status", "--no-renames", base, "--")
-    changes: list[tuple[str, str]] = []
-    for line in out.splitlines():
-        if not line.strip():
-            continue
-        status, _, path = line.partition("\t")
-        changes.append((status[0], path))
-    for path in git(root, "ls-files", "--others", "--exclude-standard").splitlines():
-        if path.strip():
-            changes.append(("A", path))
-    return changes
+    # -z: without it git quotes unusual names ("tests/test_\\303\\251.py"), and a
+    # quoted path matches no protected or test pattern.
+    fields = git(root, "diff", "--name-status", "--no-renames", "-z", base, "--").split("\0")
+    changes = [(s[0], path) for s, path in zip(fields[::2], fields[1::2], strict=False)]
+    others = git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0")
+    return changes + [("A", path) for path in others if path]
 
 
 def diff_text(root: Path, base: str, path: str) -> str:

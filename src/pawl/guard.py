@@ -21,7 +21,6 @@ import shutil
 import tempfile
 import tomllib
 from dataclasses import dataclass, field, replace
-from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +28,13 @@ from pawl import __version__, contracts
 from pawl.baseline import Quarantine, check_quarantine, parse_baseline
 from pawl.config import Config
 from pawl.contract import SCHEMA_VERSION, exit_code_for
+from pawl.contracts import glob_match, matches_any, root_relative
 from pawl.errors import PawlError
 from pawl.gitutil import changed_files, diff_text, git, merge_base, prefix, show, toplevel
 from pawl.replay_scope import narrow_replay
 from pawl.workflow_lint import workflow_bypass_messages
+
+__all__ = ["glob_match", "matches_any", "root_relative", "run_guard"]
 
 ESCALATIONS = ".pawl/ESCALATIONS.md"
 
@@ -221,23 +223,6 @@ class GuardReport:
         }
 
 
-def glob_match(path: str, pattern: str) -> bool:
-    if fnmatchcase(path, pattern):
-        return True
-    return pattern.startswith("**/") and fnmatchcase(path, pattern[3:])
-
-
-def matches_any(path: str, patterns: tuple[str, ...] | list[str]) -> bool:
-    return any(glob_match(path, p) for p in patterns)
-
-
-def root_relative(path: str, pre: str) -> str | None:
-    """A top-level-relative git path made relative to the Pawl root, or None if outside it."""
-    if not pre:
-        return path
-    return path[len(pre) :] if path.startswith(pre) else None
-
-
 def _matches(path: str, rel: str | None, patterns: tuple[str, ...] | list[str]) -> bool:
     """Match a changed file by its root-relative path and by its top-level path.
 
@@ -248,21 +233,35 @@ def _matches(path: str, rel: str | None, patterns: tuple[str, ...] | list[str]) 
 
 
 def split_diff(diff: str) -> tuple[list[str], list[str]]:
-    """Return (removed, added) content lines from a unified diff."""
+    """Return (removed, added) content lines from a unified diff.
+
+    Two states: in a file header until the first ``@@``, then in hunks until the
+    next ``diff`` line. Only a header has ``---`` and ``+++`` file lines; inside
+    a hunk, ``--- x`` is the removed line ``-- x``.
+    """
     removed: list[str] = []
     added: list[str] = []
-    for line in diff.splitlines():
-        if line.startswith(("---", "+++", "@@", "diff ", "index ")):
-            continue
-        if line.startswith("-"):
-            removed.append(line[1:])
-        elif line.startswith("+"):
-            added.append(line[1:])
+    in_hunk = False
+    for line in diff.split("\n"):
+        if line.startswith("@@"):
+            in_hunk = True
+        elif line.startswith("diff "):
+            in_hunk = False
+        elif in_hunk and line.startswith("-"):
+            removed.append(line[1:].removesuffix("\r"))
+        elif in_hunk and line.startswith("+"):
+            added.append(line[1:].removesuffix("\r"))
     return removed, added
 
 
+def _is_comment(line: str) -> bool:
+    """A comment-only line. A Rust attribute (``#[should_panic]``) is code."""
+    text = line.strip()
+    return text.startswith("//") or (text.startswith("#") and not text.startswith(("#[", "#![")))
+
+
 def _meaningful(lines: list[str]) -> list[str]:
-    return [line for line in lines if line.strip() and not line.strip().startswith(("#", "//"))]
+    return [line for line in lines if line.strip() and not _is_comment(line)]
 
 
 def _scan(lines: list[str], patterns: list[tuple[str, str]]) -> list[str]:
@@ -530,13 +529,9 @@ def run_guard(
             )
         )
     test_changes: list[str] = []
-    for status, path in changed_files(top, mb):
-        rel = root_relative(path, pre)
-        head_file = top / path
-        head_text = (
-            head_file.read_text(encoding="utf-8", errors="replace") if head_file.is_file() else None
-        )
-        base_text = show(top, mb, path) if status != "A" else None
+    for change in changes:
+        path, rel, status = change.path, change.rel, change.status
+        base_text, head_text = change.base_text, change.head_text
         removed, added = (
             split_diff(diff_text(top, mb, path))
             if status != "A"
@@ -575,7 +570,8 @@ def run_guard(
             continue
         if rel == config.debt_log:
             debt_added = list(added)
-            if _meaningful(removed):
+            # Every line counts: a heading carries the (LOOSENED) mark.
+            if any(line.strip() for line in removed):
                 report.findings.append(
                     Finding("DEBT_LOG_REWRITTEN", "block", path, "the debt log is append-only")
                 )

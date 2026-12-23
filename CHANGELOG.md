@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `pawl guard` no longer passes these changes:
+  - a removed test line that starts with `--` (read as a diff file header);
+  - a changed Rust attribute such as `#[should_panic]` (read as a comment);
+  - a rewritten debt-log heading, which carries the `(LOOSENED)` mark;
+  - any edit to a file whose name git quotes, such as `tests/test_é.py`;
+  - a baseline metric set to `NaN`, which was reported as a tightening and
+    then matched every later value.
+- A measured metric that is NaN or infinite is an error (exit 2).
+
 ## [0.6.0] - 2026-12-07
 
 ### Hardening

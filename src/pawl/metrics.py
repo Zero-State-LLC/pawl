@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from pathlib import Path
 
@@ -12,7 +13,19 @@ from pawl.runner import run
 
 
 def extract(metric: MetricConfig, stdout: str, stderr: str) -> float:
-    """Extract one number from command output.
+    """Extract one finite number from command output.
+
+    NaN and infinity are errors: NaN is neither better nor worse than any
+    baseline, so it would pass every comparison.
+    """
+    value = _extract(metric, stdout, stderr)
+    if not math.isfinite(value):
+        raise ParseError(f"metric {metric.name}: value is not finite: {value}")
+    return value
+
+
+def _extract(metric: MetricConfig, stdout: str, stderr: str) -> float:
+    """Read the number the ``extract`` setting describes.
 
     ``regex:`` and ``json:`` fail when nothing matches. The count modes return 0
     for output with no matching lines, which is why ``measure`` checks the exit

@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from dataclasses import dataclass, field
+from math import isfinite
 from pathlib import Path
 from typing import Any
 
@@ -129,8 +130,10 @@ def parse_baseline(text: str, source: str = "baseline") -> Baseline:
         )
     metrics: dict[str, dict[str, Any]] = {}
     for name, raw in dict(data.get("metrics", {})).items():
-        if not isinstance(raw, dict) or not isinstance(raw.get("value"), (int, float)):
-            raise ConfigError(f"{source}: metric {name} needs a numeric 'value'")
+        value = raw.get("value") if isinstance(raw, dict) else None
+        # NaN compares false with everything, so it would switch the metric off.
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
+            raise ConfigError(f"{source}: metric {name} needs a finite numeric 'value'")
         if raw.get("direction") not in ("down", "up"):
             raise ConfigError(f"{source}: metric {name} needs direction 'down' or 'up'")
         metrics[str(name)] = dict(raw)
