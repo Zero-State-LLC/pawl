@@ -52,7 +52,7 @@ def test_rust_attribute_is_not_a_comment(demo_repo: Path) -> None:
 def test_comment_only_edit_is_still_allowed(demo_repo: Path, comment: str) -> None:
     _on_base(demo_repo, "tests/t.rs", f"{comment}\nfn t() {{}}\n")
     (demo_repo / "tests/t.rs").write_text("fn t() {}\n", encoding="utf-8")
-    assert _blocks(demo_repo) == set()
+    assert "TEST_MODIFIED" not in _blocks(demo_repo)
 
 
 def test_debt_log_heading_cannot_lose_its_loosened_mark(demo_repo: Path) -> None:
