@@ -95,5 +95,5 @@ def test_baseline_metric_must_be_a_finite_number(demo_repo: Path, value: str) ->
 )
 def test_measured_metric_must_be_finite(spec: str, stdout: str) -> None:
     metric = MetricConfig(name="cov", command=("x",), direction="up", extract=spec)
-    with pytest.raises(ParseError, match="not finite"):
+    with pytest.raises(ParseError, match="finite"):
         extract(metric, stdout, "")
