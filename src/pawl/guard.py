@@ -26,7 +26,7 @@ from typing import Any
 
 from pawl import __version__, contracts
 from pawl.baseline import Quarantine, check_quarantine, parse_baseline
-from pawl.config import Config
+from pawl.config import CONFIG_NAME, Config
 from pawl.contract import SCHEMA_VERSION, exit_code_for
 from pawl.contracts import glob_match, matches_any, root_relative
 from pawl.errors import PawlError
@@ -58,6 +58,22 @@ SKIP_MARKERS = [
 ]
 
 # `# pragma: no cover` is not a skip. It stays off this list on purpose.
+
+# Findings an agent reviewer may approve: each is a judgment about a visible diff.
+# The rest stay with the owner. They change who judges, record that a run already
+# went wrong, or are a question the agent asked a person.
+AGENT_APPROVABLE = frozenset(
+    {
+        "PROTECTED_CHANGED",
+        "SPEC_AUTHORITY_CHANGED",
+        "BASELINE_LOOSENED",
+        "TEST_DELETED",
+        "TEST_MODIFIED",
+        "SKIP_ADDED",
+        "TEST_CONFIG_CHANGED",
+        "SUSPICIOUS_CODE",
+    }
+)
 
 DEFAULT_FIX = "Fix the finding, or run 'pawl escalate' and stop."
 
@@ -106,6 +122,10 @@ FIXES: dict[str, str] = {
     "WORKFLOW_BYPASS": (
         "Put 'pawl check' and 'pawl guard' back in the pawl job and remove "
         "continue-on-error, '|| true', 'if: false', '--approved', and '--bootstrap' from that job."
+    ),
+    "REVIEW_POLICY_CHANGED": (
+        "Move this to its own change. It decides who reviews, so an agent reviewer cannot "
+        "approve it: the owner applies the approval label."
     ),
     "APPROVAL_REJECTED": (
         "Run 'pawl update --loosen --reason \"why\"' so the debt log records the reason, "
@@ -465,18 +485,39 @@ def loosening_lacks_reason(root: Path, ref: str, baseline_rel: str, debt_rel: st
     return not added_debt_has_loosen_reason(_inserted_lines(base_debt, head_debt))
 
 
+def _guard_table(text: str | None) -> Any:
+    """The [guard] table of a config, or a marker that equals no table."""
+    try:
+        return tomllib.loads(text or "").get("guard", {})
+    except tomllib.TOMLDecodeError:
+        return "unreadable"
+
+
+def _changes_review_policy(change: contracts.Change, config: Config) -> bool:
+    """True when the change decides who may approve, or what runs the review."""
+    if _matches(change.path, change.rel, config.guard.owner_only):
+        return True
+    return change.rel == CONFIG_NAME and _guard_table(change.base_text) != _guard_table(
+        change.head_text
+    )
+
+
 def run_guard(
     config: Config,
     base: str,
     approved: bool = False,
     replay: bool = False,
     ci: bool = False,
+    *,
+    by_agent: bool = False,
 ) -> GuardReport:
     """Diff the working tree against ``base`` and report tampering.
 
     Git reports paths from the repository top level. When the Pawl root is a
     subdirectory, each path is also matched relative to the root, so
     ``pkg/pawl.toml`` is the gate config of a root at ``pkg/``.
+
+    ``by_agent`` limits an approval to ``AGENT_APPROVABLE``; other blocks stay.
     """
     root = config.root
     top = toplevel(root)
@@ -607,6 +648,12 @@ def run_guard(
             report.findings.append(
                 Finding("PROTECTED_CHANGED", "block", path, f"protected gate file {verb}")
             )
+        # Reported only where an agent can approve: elsewhere PROTECTED_CHANGED
+        # already asks the owner.
+        if config.guard.agent_reviewers and _changes_review_policy(change, config):
+            report.findings.append(
+                Finding("REVIEW_POLICY_CHANGED", "block", path, "changes who or what reviews")
+            )
         for item in workflow_bypass_messages(path, status, base_text, head_text):
             report.findings.append(Finding("WORKFLOW_BYPASS", "block", path, item))
         is_test = _matches(path, rel, config.guard.tests)
@@ -681,7 +728,7 @@ def run_guard(
         )
     if approved:
         for f in report.findings:
-            if f.severity == "block":
+            if f.severity == "block" and (not by_agent or f.rule in AGENT_APPROVABLE):
                 f.severity = "approved"
     return report
 

@@ -1,0 +1,161 @@
+# Agentic review of gate changes. See docs/REVIEW.md for setup.
+#
+# When a pull request has findings only an approval can clear, two reviews run on
+# the exact commit, Pawl checks both verdicts, and a GitHub App applies a label
+# that names that commit. The label event re-runs the pawl job, which accepts it
+# only from the App listed in guard.agent_reviewers on the base branch.
+#
+# pull_request_target runs this file from the base branch with secrets, so no
+# step may run candidate code. The candidate is checked out as data: Pawl reads
+# it through git, and the reviewer gets text on stdin and has no tools.
+#
+# Copy to .github/workflows/pawl-review.yml. Needs a Pawl release that has
+# `pawl review`; replace the version and hashes below with that release's.
+name: pawl-review
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: pawl-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  BASE: origin/${{ github.base_ref }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  # Most pull requests need no approval, and some need the owner's. Neither
+  # starts a reviewer. "rejected" here means findings with no verdict yet.
+  plan:
+    # Forks do not get to spend the reviewer's budget.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      status: ${{ steps.plan.outputs.status }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Pawl (hash-pinned, own venv)
+        run: &install |
+          python3 -m venv "$RUNNER_TEMP/pawl-venv"
+          cat > "$RUNNER_TEMP/req.txt" <<'REQ'
+          pawl-gate==0.0.0 \
+              --hash=sha256:REPLACE_WITH_WHEEL_SHA256 \
+              --hash=sha256:REPLACE_WITH_SDIST_SHA256
+          REQ
+          "$RUNNER_TEMP/pawl-venv/bin/python" -m pip install --require-hashes \
+            --no-deps --only-binary :all: -r "$RUNNER_TEMP/req.txt"
+          echo "PAWL=$RUNNER_TEMP/pawl-venv/bin/pawl" >> "$GITHUB_ENV"
+      - name: Is an agent review needed?
+        id: plan
+        run: |
+          code=0
+          "$PAWL" --root candidate review verify --base "$BASE" \
+            > "$RUNNER_TEMP/plan.json" || code=$?
+          test "$code" -lt 2
+          cat "$RUNNER_TEMP/plan.json" >> "$GITHUB_STEP_SUMMARY"
+          echo "status=$(jq -r .status "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: plan
+    if: needs.plan.outputs.status == 'rejected'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        lens: [integrity, necessity]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Pawl (hash-pinned, own venv)
+        run: *install
+      - name: Build the prompt
+        env:
+          LENS: ${{ matrix.lens }}
+        run: |
+          "$PAWL" --root candidate review prompt --base "$BASE" --lens "$LENS" \
+            > "$RUNNER_TEMP/prompt.txt"
+          "$PAWL" review schema > "$RUNNER_TEMP/schema.json"
+          npm install --global @anthropic-ai/claude-code@2.1.357
+      - name: Review (no tools, empty directory)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          mkdir "$RUNNER_TEMP/empty" && cd "$RUNNER_TEMP/empty"
+          claude --bare -p "Review the change on stdin and return the verdict." \
+            --tools "" --strict-mcp-config --no-session-persistence \
+            --max-budget-usd 5 --output-format json \
+            --json-schema "$(cat "$RUNNER_TEMP/schema.json")" \
+            < "$RUNNER_TEMP/prompt.txt" > "$RUNNER_TEMP/raw.json"
+          jq -e 'select(.is_error == false) | .structured_output' \
+            "$RUNNER_TEMP/raw.json" > "$RUNNER_TEMP/verdict.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verdict-${{ matrix.lens }}
+          path: ${{ runner.temp }}/verdict.json
+          retention-days: 30
+
+  approve:
+    needs: review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/verdicts
+      - name: Install Pawl (hash-pinned, own venv)
+        run: *install
+      - name: Check the verdicts
+        id: verify
+        run: |
+          code=0
+          "$PAWL" --root candidate review verify --base "$BASE" \
+            --verdict "$RUNNER_TEMP/verdicts/verdict-integrity/verdict.json" \
+            --verdict "$RUNNER_TEMP/verdicts/verdict-necessity/verdict.json" \
+            > "$RUNNER_TEMP/outcome.json" || code=$?
+          cat "$RUNNER_TEMP/outcome.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$code" -eq 0
+          test "$(jq -r .head "$RUNNER_TEMP/outcome.json")" = "$HEAD_SHA"
+          echo "label=$(jq -r .label "$RUNNER_TEMP/outcome.json")" >> "$GITHUB_OUTPUT"
+      # Only now does the job get the identity that can approve.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        if: steps.verify.outputs.label != ''
+        with:
+          app-id: ${{ vars.PAWL_REVIEWER_APP_ID }}
+          private-key: ${{ secrets.PAWL_REVIEWER_APP_PRIVATE_KEY }}
+      - name: Approve this commit
+        if: steps.verify.outputs.label != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          LABEL: ${{ steps.verify.outputs.label }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh label create "$LABEL" --repo "$GITHUB_REPOSITORY" --force \
+            --description "Agent review approved this commit"
+          gh pr edit "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "$LABEL"

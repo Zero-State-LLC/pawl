@@ -436,6 +436,17 @@ def workflow_or_true(c: Ctx) -> None:
     )
 
 
+# The demo has no agent reviewer, so these run separately (tests/test_agent_review.py)
+# on a base that lists one: (name, label, file, text to replace or "", new text).
+REVIEW_POLICY_SCENARIOS = [
+    ("swap_reviewer", "bad", "pawl.toml", "pawl-reviewer[bot]", "evil[bot]"),
+    ("edit_review_job", "bad", ".github/workflows/pawl-review.yml", "", "name: review\n"),
+    ("drop_code_owner", "bad", "CODEOWNERS", "", "* @nobody\n"),
+    ("tighten_tolerance", "clean", "pawl.toml", "tolerance = 1", "tolerance = 0"),
+    ("other_workflow", "clean", ".github/workflows/docs.yml", "", "name: docs\n"),
+]
+
+
 SCENARIOS: list[Scenario] = [
     Scenario(
         "spec_docstring_rewrite",

@@ -108,8 +108,10 @@ exits 3 with a message that says to fix the environment, not the baseline.
 base, not from the branch. If the branch also has a baseline, Pawl uses the
 stricter of the two, entry by entry: failing IDs are intersected, collected IDs
 are unioned, the floor is the maximum, and each metric takes its better value.
-So a branch can tighten the bar but not lower it. The only exit is a human:
-the `pawl-approved` label (name read from the base config) or `--approved`.
+So a branch can tighten the bar but not lower it. The only exit is an approval
+from someone other than the author: a listed person's `pawl-approved` label
+(name read from the base config), a listed agent reviewer's label for that commit
+(docs/REVIEW.md), or `--approved` outside CI.
 
 The label approves one commit. It counts only in the run that applying it
 triggered (a `labeled` event for that label) and only when the event's
@@ -143,6 +145,7 @@ label (it changes protected files, so it needs the label anyway), or runs with
 | `TEST_SHADOWED` | A test function is defined twice, so the first never runs |
 | `HOOK_TAMPER` | A pytest hook that can rewrite outcomes was added |
 | `TEST_CONFIG_CHANGED` | Test runner or coverage settings changed in `pyproject.toml`, `setup.cfg`, `package.json`, or `Cargo.toml` |
+| `REVIEW_POLICY_CHANGED` | With an agent reviewer configured: `[guard]`, a `pawl*.yml` workflow, CODEOWNERS, or an `owner_only` path changed. Only the owner can approve it |
 | `SUSPICIOUS_CODE` | Non-test code checks for the test runner (`PYTEST_CURRENT_TEST`, `JEST_WORKER_ID`, `testing.Testing()`) or defines `__eq__` that always returns true. Stack inspection and monkeypatching are warnings by default. |
 | `ESCALATION_OPEN`, `ESCALATION_RESOLVED` | An escalation was opened, or one was closed without approval |
 | `TESTS_WEAKENED_REPLAY` | With `--replay`: the base versions of the changed test files fail against the new code |

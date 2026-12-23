@@ -59,6 +59,15 @@ DEFAULT_TESTS = (
     "**/__tests__/**",
 )
 
+# What an agent reviewer may never approve: the gate job, the review job, and who
+# owns them. A change to the [guard] table of pawl.toml counts as well.
+DEFAULT_OWNER_ONLY = (
+    ".github/workflows/pawl*.yml",
+    ".github/workflows/pawl*.yaml",
+    ".github/CODEOWNERS",
+    "CODEOWNERS",
+)
+
 DEFAULT_CONTRACTS = (
     "specs/**",
     "docs/requirements/**",
@@ -126,6 +135,8 @@ class GuardConfig:
     approval_label: str = "pawl-approved"
     approvers: tuple[str, ...] = ()
     refuse_pr_author: bool = False
+    agent_reviewers: tuple[str, ...] = ()
+    owner_only: tuple[str, ...] = DEFAULT_OWNER_ONLY
     fail_on_suspicious: bool = False
 
 
@@ -318,6 +329,13 @@ def _parse_preflight(raw: Any) -> PreflightConfig:
     )
 
 
+def _str_list(raw: dict[str, Any], key: str) -> tuple[str, ...]:
+    value = raw.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) and v for v in value):
+        raise ConfigError(f"guard.{key} must be a list of strings")
+    return tuple(value)
+
+
 def _parse_guard(raw: Any) -> GuardConfig:
     if raw is None:
         return GuardConfig()
@@ -334,6 +352,8 @@ def _parse_guard(raw: Any) -> GuardConfig:
             "approval_label",
             "approvers",
             "refuse_pr_author",
+            "agent_reviewers",
+            "owner_only",
             "fail_on_suspicious",
         },
         "guard",
@@ -344,6 +364,10 @@ def _parse_guard(raw: Any) -> GuardConfig:
     refuse_pr_author = raw.get("refuse_pr_author", False)
     if not isinstance(refuse_pr_author, bool):
         raise ConfigError("guard.refuse_pr_author must be true or false")
+    agent_reviewers = _str_list(raw, "agent_reviewers")
+    both = sorted(set(agent_reviewers) & set(approvers_raw))
+    if both:
+        raise ConfigError(f"guard: {', '.join(both)} cannot be both approver and agent reviewer")
     protected = tuple(raw.get("protected", DEFAULT_PROTECTED)) + tuple(
         raw.get("extra_protected", [])
     )
@@ -357,6 +381,9 @@ def _parse_guard(raw: Any) -> GuardConfig:
         approval_label=str(raw.get("approval_label", "pawl-approved")),
         approvers=tuple(approvers_raw),
         refuse_pr_author=refuse_pr_author,
+        agent_reviewers=agent_reviewers,
+        # Additive: a repository can widen what stays with the owner, not narrow it.
+        owner_only=DEFAULT_OWNER_ONLY + _str_list(raw, "owner_only"),
         fail_on_suspicious=bool(raw.get("fail_on_suspicious", False)),
     )
 

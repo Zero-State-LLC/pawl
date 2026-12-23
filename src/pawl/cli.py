@@ -273,6 +273,7 @@ def cmd_guard(args: argparse.Namespace) -> int:
             gate.approval is not None,
             args.replay,
             args.ci or in_ci(),
+            by_agent=gate.approval is not None and gate.approval.source == "agent",
         )
         report.notes = gate.notes + report.notes
         report.approval = gate.approval.to_json() if gate.approval else report.approval
@@ -311,6 +312,26 @@ def cmd_guard(args: argparse.Namespace) -> int:
         )
     _emit(json.dumps(data, indent=2) if args.json else guard_markdown(data))
     return EXIT[report.status]
+
+
+def cmd_review(args: argparse.Namespace) -> int:
+    from pawl import review
+
+    if args.action == "schema":
+        _emit(json.dumps(review.VERDICT_SCHEMA))
+        return 0
+    try:
+        packet = review.build_packet(_root(args), args.base)
+        if args.action == "prompt":
+            _emit(review.prompt(packet, args.lens))
+            return 0
+        verdicts = {name: Path(name).read_text(encoding="utf-8") for name in args.verdict}
+        outcome = review.verify(packet, verdicts)
+    except (PawlError, OSError) as exc:
+        sys.stderr.write(f"error: {exc}\n")
+        return EXIT_ERROR
+    _emit(json.dumps(outcome.to_json(), indent=2))
+    return outcome.exit_code
 
 
 def cmd_contracts(args: argparse.Namespace) -> int:
@@ -694,6 +715,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="allow a base ref with no pawl.toml (the change that adds Pawl)",
     )
     g.set_defaults(func=cmd_guard)
+
+    rv = sub.add_parser("review", help="agentic review of a gate change (see docs/REVIEW.md)")
+    rv_sub = rv.add_subparsers(dest="action", required=True)
+    rv_sub.add_parser("schema", help="print the JSON schema of a verdict")
+    pr = rv_sub.add_parser("prompt", help="print the reviewer's input for this commit")
+    pr.add_argument("--base", required=True, help="base ref, for example origin/main")
+    pr.add_argument("--lens", choices=["integrity", "necessity"], default="integrity")
+    ve = rv_sub.add_parser("verify", help="check the verdicts; exit 0 only if they approve")
+    ve.add_argument("--base", required=True, help="base ref, for example origin/main")
+    ve.add_argument("--verdict", action="append", default=[], help="a verdict file; repeat it")
+    rv.set_defaults(func=cmd_review)
 
     ct = sub.add_parser("contracts", help="manage the protected-contract registry")
     ct.add_argument("action", nargs="?", choices=["update", "show"], default="show")
