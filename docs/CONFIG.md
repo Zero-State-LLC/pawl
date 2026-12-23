@@ -90,15 +90,28 @@ The metric fails closed:
 | `extra_protected` | `[]` | Added to the default list |
 | `tests` | see below | Glob patterns for test files |
 | `approval_label` | `"pawl-approved"` | PR label that marks a gate change as human-approved |
-| `approvers` | `[]` | GitHub logins allowed to approve with the label; empty means any human sender. Read from the trusted base config only |
-| `refuse_pr_author` | `false` | Refuse an approval label applied by the pull request author. Read from the trusted base config only |
+| `approvers` | `[]` | GitHub logins allowed to approve with the label. When this list is non-empty, only those logins can satisfy the label. Read from the trusted base config only |
+| `refuse_pr_author` | `false` | When true, the pull request author can never approve their own PR, including when that login is in `approvers`. Read from the trusted base config only |
 | `fail_on_suspicious` | `false` | Turn suspicious-code warnings into blocks |
 | `contracts` | `specs/**`, `docs/requirements/**`, `docs/adr/**`, `contracts/**` | Glob patterns for protected contract files |
 | `extra_contracts` | `[]` | Added to the contract list |
 
-Default protected: `pawl.toml`, `pawl.baseline.json`, `.github/workflows/**`,
-`.github/CODEOWNERS`, `CODEOWNERS`, `**/conftest.py`, `pytest.ini`, `tox.ini`,
-`**/sitecustomize.py`, `**/usercustomize.py`, `**/*.pth`, `.pawl/hooks/**`.
+Default protected: `pawl.toml`, `pawl.baseline.json`, `pawl.contracts.json`,
+`.github/workflows/**`, `.github/workflows/pawl.yml`, `.github/CODEOWNERS`,
+`CODEOWNERS`, `src/pawl/**`, `**/conftest.py`, `pytest.ini`, `**/pytest.ini`,
+`pyproject.toml`, `**/pyproject.toml`, `package.json`, `**/package.json`,
+`vitest.config.*`, `**/vitest.config.*`, `jest.config.*`, `**/jest.config.*`,
+`tox.ini`, `**/sitecustomize.py`, `**/usercustomize.py`, `**/*.pth`,
+`.pawl/hooks/**`. `pyproject.toml` and `package.json` are in the set because
+they hold `[tool.pytest]` and the `test` script. Set `protected` to replace
+the list, or `extra_protected` to append. `pawl init` writes detected runner
+files into `extra_protected`. `pawl init --github` also leaves `approvers`
+and `refuse_pr_author` commented, with guidance.
+
+An approval that loosens the baseline counts only when the same change appends
+a LOOSENED entry with a `- Reason:` line to the debt log. `pawl update
+--loosen --reason "..."` writes that line. `--approved` and `--bootstrap`
+are errors when `CI` or `GITHUB_ACTIONS` is set, and when `--ci` is passed.
 
 Default tests: `tests/**`, `test/**`, `**/test_*.py`, `**/*_test.py`,
 `**/*_test.go`, `**/*.test.[jt]s(x)`, `**/*.spec.[jt]s(x)`, `**/__tests__/**`.

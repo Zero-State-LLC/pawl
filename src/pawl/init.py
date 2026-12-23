@@ -100,6 +100,60 @@ def render_config(root: Path, adapter: str) -> str:
     return CONFIG_TEMPLATE.format(adapter=name, command=command, preflight=preflight)
 
 
+_RUNNER_FILES: dict[str, tuple[str, ...]] = {
+    "pytest": ("pyproject.toml", "pytest.ini", "conftest.py", "tox.ini"),
+    "jest": (
+        "package.json",
+        "jest.config.js",
+        "jest.config.ts",
+        "jest.config.cjs",
+        "jest.config.mjs",
+    ),
+    "vitest": (
+        "package.json",
+        "vitest.config.ts",
+        "vitest.config.js",
+        "vitest.config.mts",
+        "vitest.config.mjs",
+    ),
+    "cargo": ("Cargo.toml",),
+}
+
+_GUARD_GUIDANCE = """\
+# Only these GitHub logins can satisfy the pawl-approved label.
+# refuse_pr_author: the pull request author can never approve their own PR.
+# A loosening also needs a Reason in the debt log:
+#   pawl update --loosen --reason "why"
+# Uncomment the two settings before the label is a required check.
+# approvers = ["your-github-login"]
+# refuse_pr_author = true
+"""
+
+
+def detected_extra_protected(root: Path, adapter: str) -> tuple[str, ...]:
+    """Runner config files present in ``root``. Callers put them in extra_protected."""
+    return tuple(name for name in _RUNNER_FILES.get(adapter, ()) if (root / name).is_file())
+
+
+def guard_scaffold(root: Path, adapter: str, *, github: bool) -> str:
+    """``[guard]`` block for ``pawl init``.
+
+    Detected runner files are written as ``extra_protected`` so the set stays
+    editable. ``--github`` adds approvers and refuse_pr_author commented, with
+    guidance, so a new repo does not lock the label to a placeholder login.
+    """
+    extra = detected_extra_protected(root, adapter)
+    if not github and not extra:
+        return ""
+    lines = ["[guard]"]
+    if extra:
+        rendered = ", ".join(json.dumps(name) for name in extra)
+        lines.append(f"extra_protected = [{rendered}]")
+    if github:
+        lines.append(_GUARD_GUIDANCE.rstrip("\n"))
+    return "\n".join(lines) + "\n"
+
+
 PYPI_JSON = "https://pypi.org/pypi/pawl-gate/{version}/json"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 

@@ -22,6 +22,18 @@ def commit(cwd: Path, message: str) -> None:
     git(cwd, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", message)
 
 
+@pytest.fixture(autouse=True)
+def _clear_github_actions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The test process is not a gate run.
+
+    GitHub Actions sets ``GITHUB_ACTIONS`` on the pytest job. ``in_ci`` treats
+    that as CI, and ``demo_repo`` already clears ``CI`` so local-approval tests
+    stay local. Clear the GitHub variable the same way. A test that wants the
+    real gate behavior runs pawl in a subprocess.
+    """
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+
+
 @pytest.fixture
 def demo_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A git repo holding the demo project on 'main', checked out on branch 'agent'."""

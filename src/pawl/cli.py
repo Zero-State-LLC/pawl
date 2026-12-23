@@ -24,7 +24,7 @@ from pawl.contract import (
 from pawl.errors import PawlError, PreflightError
 from pawl.guard import ESCALATIONS, GuardReport, guard_scorecard, run_guard
 from pawl.render import check_markdown, guard_markdown
-from pawl.trust import resolve
+from pawl.trust import refuse_ci_bypass, resolve
 from pawl.update import Delta, append_debt_log, compute, default_orders
 
 EXIT = {"pass": EXIT_PASS, "fail": EXIT_FAIL, "error": EXIT_ERROR}
@@ -43,6 +43,7 @@ def cmd_check(args: argparse.Namespace) -> int:
     report = Report()
     code = 0
     try:
+        refuse_ci_bypass(approved=args.approved, bootstrap=args.bootstrap, ci_flag=bool(args.ci))
         gate = resolve(root, args.trusted_ref, approved=args.approved, bootstrap=args.bootstrap)
         config, notes = gate.config, list(gate.notes)
         assert gate.baseline is not None
@@ -209,7 +210,7 @@ def _sha256_arg(value: str) -> str:
 
 
 def cmd_init(args: argparse.Namespace) -> int:
-    from pawl.init import detect, render_config
+    from pawl.init import detect, guard_scaffold, render_config
 
     root = _root(args)
     if bool(args.wheel_sha256) != bool(args.sdist_sha256):
@@ -224,7 +225,11 @@ def cmd_init(args: argparse.Namespace) -> int:
         return 2
     try:
         adapter = args.runner or detect(root)
-        cfg_path.write_text(render_config(root, adapter), encoding="utf-8")
+        text = render_config(root, adapter).rstrip() + "\n"
+        scaffold = guard_scaffold(root, adapter, github=bool(args.github))
+        if scaffold:
+            text += "\n" + scaffold
+        cfg_path.write_text(text, encoding="utf-8")
         config = load_config(root)
         notes: list[str] = []
         if not args.skip_preflight:
@@ -258,6 +263,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 def cmd_guard(args: argparse.Namespace) -> int:
     root = _root(args)
     try:
+        refuse_ci_bypass(approved=args.approved, bootstrap=args.bootstrap, ci_flag=bool(args.ci))
         gate = resolve(
             root, args.base, approved=args.approved, bootstrap=args.bootstrap, need_baseline=False
         )
@@ -578,7 +584,9 @@ def cmd_hook(args: argparse.Namespace) -> int:
         if args.base:
             g: GuardReport = run_guard(config, args.base, replay=True)
             lines += [
-                f"{f.rule} {f.path}: {f.message}" for f in g.findings if f.severity == "block"
+                f"{f.rule} {f.path}: {f.message} Fix: {f.fix_text()}"
+                for f in g.findings
+                if f.severity == "block"
             ]
         if lines:
             steps = report.to_json()["next_steps"]
