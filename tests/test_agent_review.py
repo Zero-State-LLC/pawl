@@ -199,9 +199,11 @@ def test_two_sound_verdicts_approve(repo: Path) -> None:
             },
             "not a changed line",
         ),
-        (
+        pytest.param(
             {"findings": [{"id": "F1", "decision": "reject", "reason": "weaker assertion"}]},
             "rejected: weaker assertion",
+            # Keeps the ID the baseline records.
+            id="changes7-F1 TEST_MODIFIED rejected: weaker assertion",
         ),
     ],
 )
