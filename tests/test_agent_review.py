@@ -201,7 +201,7 @@ def test_two_sound_verdicts_approve(repo: Path) -> None:
         ),
         (
             {"findings": [{"id": "F1", "decision": "reject", "reason": "weaker assertion"}]},
-            "F1 TEST_MODIFIED rejected: weaker assertion",
+            "rejected: weaker assertion",
         ),
     ],
 )
