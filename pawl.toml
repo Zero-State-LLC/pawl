@@ -26,6 +26,10 @@ imports = [{ module = "pawl", expect_under = "src" }]
 # author can never approve their own PR, even when that login is listed.
 # One named human is an explicit allowlist. A loosening also needs a Reason
 # in PAWL_DEBT.md: pawl update --loosen --reason "why".
+# agent_reviewers (ADR 0009): prabu-openclaw is an agent with its own login. Its
+# approval names one commit, and review policy, bypasses, failed replays and
+# escalations stay with the owner.
 [guard]
 approvers = ["scrimshawlife-ctrl"]
+agent_reviewers = ["prabu-openclaw"]
 refuse_pr_author = true

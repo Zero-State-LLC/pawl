@@ -21,8 +21,13 @@ the author cannot act as it, cannot choose it, and cannot change what it approve
    change weakens protection. **Necessity** asks whether the code needed it.
 3. `pawl review verify` rebuilds the findings from git and checks both verdicts.
 4. The reviewer App applies the label `pawl-approved:<first 20 of the commit SHA>`.
-5. The label re-runs the `pawl` job. It accepts the label only from an App listed
+5. The label re-runs the `pawl` job. It accepts the label only from a login listed
    in `guard.agent_reviewers` on the base branch.
+
+The reviewer can also be an agent with its own GitHub account instead of an App.
+It runs `pawl review prompt` and `pawl review verify` itself, then applies the
+label. The gate checks who applied the label and to which commit. It cannot check
+that the agent ran the review, so list only an agent you trust to do so.
 
 A verdict counts only when it names the commit under review, answers every
 finding once, gives a reason for each, and cites a changed line for each. One
