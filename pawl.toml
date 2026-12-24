@@ -1,4 +1,4 @@
-# Pawl gates its own repository. Changes here need an owner-authorized reviewer.
+# Pawl gates its own repository. Changes here need human approval.
 [pawl]
 baseline = "pawl.baseline.json"
 debt_log = "PAWL_DEBT.md"
@@ -24,11 +24,8 @@ imports = [{ module = "pawl", expect_under = "src" }]
 # Approval policy (ADR 0005). approvers is the only set of logins that can
 # satisfy the pawl-approved label. refuse_pr_author is on, so the pull request
 # author can never approve their own PR, even when that login is listed.
-# A loosening also needs a Reason in PAWL_DEBT.md:
-# pawl update --loosen --reason "why".
-# Daniel explicitly delegated independent review to Prabu on 2026-11-14 UTC.
-# This policy becomes authority for a candidate only from its trusted base.
-# See specs/005-promotion-hardening/delegated-review.md.
+# One named human is an explicit allowlist. A loosening also needs a Reason
+# in PAWL_DEBT.md: pawl update --loosen --reason "why".
 [guard]
-approvers = ["scrimshawlife-ctrl", "prabu-openclaw"]
+approvers = ["scrimshawlife-ctrl"]
 refuse_pr_author = true

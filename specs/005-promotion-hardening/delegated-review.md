@@ -58,3 +58,21 @@ A direct check of the configured policy with synthetic GitHub events accepted
 prabu-openclaw as a distinct User reviewer and rejected self-review, an
 unlisted reviewer, a Bot actor and a stale commit. These are local policy
 checks, not evidence that Prabu has submitted a review or applied a live label.
+
+## Superseded on 2026-12-23
+
+The configuration above is history. ADR 0009 added a separate role for agents,
+and the owner asked for prabu-openclaw to hold that role instead of the full
+approver role:
+
+```toml
+[guard]
+approvers = ["scrimshawlife-ctrl"]
+agent_reviewers = ["prabu-openclaw"]
+refuse_pr_author = true
+```
+
+That change is its own pull request, lower in the stack, so this branch no longer
+edits pawl.toml. Prabu can approve routine gate changes with a label that names
+the commit. Escalations, replay migrations, failed replays and review policy need
+the owner, on a pull request the owner's login did not open.
