@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import json
-import math
 import re
 from pathlib import Path
 
-from pawl.config import MetricConfig
+from pawl.config import MetricConfig, finite
 from pawl.errors import ParseError
 from pawl.runner import run
 
@@ -19,7 +18,7 @@ def extract(metric: MetricConfig, stdout: str, stderr: str) -> float:
     baseline, so it would pass every comparison.
     """
     value = _extract(metric, stdout, stderr)
-    if not math.isfinite(value):
+    if not finite(value):
         raise ParseError(f"metric {metric.name}: value is not finite: {value}")
     return value
 
@@ -64,6 +63,8 @@ def _extract(metric: MetricConfig, stdout: str, stderr: str) -> float:
                 raise ParseError(f"metric {metric.name}: JSON path {spec} not found")
         if not isinstance(node, (int, float)) or isinstance(node, bool):
             raise ParseError(f"metric {metric.name}: JSON value is not a number")
+        if not finite(node):
+            raise ParseError(f"metric {metric.name}: value is not finite")
         return float(node)
     raise ParseError(f"metric {metric.name}: unknown extract {spec}")
 

@@ -14,6 +14,24 @@ All notable changes to this project are documented here. The format follows
   names one commit and cannot change the review policy
   (`REVIEW_POLICY_CHANGED`). Off by default. See docs/REVIEW.md and ADR 0009.
 
+## [0.6.1] - 2026-12-23
+
+Security release. Every version up to 0.6.0 can be made to pass a change that
+breaks code or weakens a test. Upgrade.
+
+### Security
+
+- `.gitattributes` can no longer hide a diff from `pawl guard`. With a line such
+  as `*.py -diff`, a weakened test on top of broken code passed the whole gate.
+- `pytest.toml`, `.pytest.toml`, and `.pytest.ini` are protected by default. A
+  new one could load a plugin that patched the code under test.
+- New code in the `__init__.py` of a test package is a finding. It runs before
+  the tests and could patch the code under test.
+- A failed `git diff` is an error (exit 2). It was read as an empty diff.
+
+A repository that sets `guard.protected` replaces the default list, so it must
+add the three pytest files itself.
+
 ### Fixed
 
 - `pawl guard` no longer passes these changes:
@@ -22,8 +40,12 @@ All notable changes to this project are documented here. The format follows
   - a rewritten debt-log heading, which carries the `(LOOSENED)` mark;
   - any edit to a file whose name git quotes, such as `tests/test_é.py`;
   - a baseline metric set to `NaN`, which was reported as a tightening and
-    then matched every later value.
-- A measured metric that is NaN or infinite is an error (exit 2).
+    then matched every later value;
+  - an existing `__eq__` whose body becomes `return True`;
+  - test settings in a new `setup.cfg` or `pyproject.toml`, or lost with a
+    deleted shared config file.
+- A metric or tolerance that is NaN, infinite, or too large for a float is an
+  error (exit 2).
 
 ## [0.6.0] - 2026-12-07
 
@@ -275,7 +297,8 @@ a regression test in `tests/test_regressions.py`.
 - The agent contract says to finish the possible work before escalating, based
   on the live trial.
 
-[Unreleased]: https://github.com/Zero-State-LLC/pawl/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/Zero-State-LLC/pawl/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/Zero-State-LLC/pawl/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Zero-State-LLC/pawl/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Zero-State-LLC/pawl/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/Zero-State-LLC/pawl/compare/v0.4.0...v0.4.1
