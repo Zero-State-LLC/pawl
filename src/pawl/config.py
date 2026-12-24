@@ -23,6 +23,7 @@ DEFAULT_PROTECTED = (
     "pawl.toml",
     "pawl.baseline.json",
     "pawl.contracts.json",
+    "pawl.replay-migration.json",
     ".github/workflows/**",
     ".github/workflows/pawl.yml",
     ".github/CODEOWNERS",
