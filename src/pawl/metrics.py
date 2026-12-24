@@ -6,13 +6,25 @@ import json
 import re
 from pathlib import Path
 
-from pawl.config import MetricConfig
+from pawl.config import MetricConfig, finite
 from pawl.errors import ParseError
 from pawl.runner import run
 
 
 def extract(metric: MetricConfig, stdout: str, stderr: str) -> float:
-    """Extract one number from command output.
+    """Extract one finite number from command output.
+
+    NaN and infinity are errors: NaN is neither better nor worse than any
+    baseline, so it would pass every comparison.
+    """
+    value = _extract(metric, stdout, stderr)
+    if not finite(value):
+        raise ParseError(f"metric {metric.name}: value is not finite: {value}")
+    return value
+
+
+def _extract(metric: MetricConfig, stdout: str, stderr: str) -> float:
+    """Read the number the ``extract`` setting describes.
 
     ``regex:`` and ``json:`` fail when nothing matches. The count modes return 0
     for output with no matching lines, which is why ``measure`` checks the exit
@@ -51,6 +63,8 @@ def extract(metric: MetricConfig, stdout: str, stderr: str) -> float:
                 raise ParseError(f"metric {metric.name}: JSON path {spec} not found")
         if not isinstance(node, (int, float)) or isinstance(node, bool):
             raise ParseError(f"metric {metric.name}: JSON value is not a number")
+        if not finite(node):
+            raise ParseError(f"metric {metric.name}: value is not finite")
         return float(node)
     raise ParseError(f"metric {metric.name}: unknown extract {spec}")
 

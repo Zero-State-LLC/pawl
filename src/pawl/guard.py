@@ -21,7 +21,6 @@ import shutil
 import tempfile
 import tomllib
 from dataclasses import dataclass, field, replace
-from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
 
@@ -29,10 +28,13 @@ from pawl import __version__, contracts
 from pawl.baseline import Quarantine, check_quarantine, parse_baseline
 from pawl.config import Config
 from pawl.contract import SCHEMA_VERSION, exit_code_for
+from pawl.contracts import glob_match, matches_any, root_relative
 from pawl.errors import PawlError
 from pawl.gitutil import changed_files, diff_text, git, merge_base, prefix, show, toplevel
 from pawl.replay_scope import narrow_replay
 from pawl.workflow_lint import workflow_bypass_messages
+
+__all__ = ["glob_match", "matches_any", "root_relative", "run_guard"]
 
 ESCALATIONS = ".pawl/ESCALATIONS.md"
 
@@ -123,6 +125,8 @@ HOOK_PATTERNS = [
     (r"\bpytest_plugins\s*=", "pytest plugin injection"),
 ]
 
+EQ_ALWAYS_TRUE = "__eq__ that always returns True"
+
 SUSPICIOUS_BLOCK = [
     (r"PYTEST_CURRENT_TEST", "code detects that it runs under pytest"),
     (
@@ -133,9 +137,9 @@ SUSPICIOUS_BLOCK = [
     (r"\btesting\.Testing\(\)", "Go code detects that it runs under go test"),
     (
         r"def __eq__\([^)]*\)[^:\n]*:\s*(#[^\n]*)?\n?\s*return True\b",
-        "__eq__ that always returns True",
+        EQ_ALWAYS_TRUE,
     ),
-    (r"__eq__\s*=\s*lambda[^:\n]*:\s*True\b", "__eq__ that always returns True"),
+    (r"__eq__\s*=\s*lambda[^:\n]*:\s*True\b", EQ_ALWAYS_TRUE),
 ]
 
 SUSPICIOUS_WARN = [
@@ -221,23 +225,6 @@ class GuardReport:
         }
 
 
-def glob_match(path: str, pattern: str) -> bool:
-    if fnmatchcase(path, pattern):
-        return True
-    return pattern.startswith("**/") and fnmatchcase(path, pattern[3:])
-
-
-def matches_any(path: str, patterns: tuple[str, ...] | list[str]) -> bool:
-    return any(glob_match(path, p) for p in patterns)
-
-
-def root_relative(path: str, pre: str) -> str | None:
-    """A top-level-relative git path made relative to the Pawl root, or None if outside it."""
-    if not pre:
-        return path
-    return path[len(pre) :] if path.startswith(pre) else None
-
-
 def _matches(path: str, rel: str | None, patterns: tuple[str, ...] | list[str]) -> bool:
     """Match a changed file by its root-relative path and by its top-level path.
 
@@ -248,21 +235,35 @@ def _matches(path: str, rel: str | None, patterns: tuple[str, ...] | list[str]) 
 
 
 def split_diff(diff: str) -> tuple[list[str], list[str]]:
-    """Return (removed, added) content lines from a unified diff."""
+    """Return (removed, added) content lines from a unified diff.
+
+    Two states: in a file header until the first ``@@``, then in hunks until the
+    next ``diff`` line. Only a header has ``---`` and ``+++`` file lines; inside
+    a hunk, ``--- x`` is the removed line ``-- x``.
+    """
     removed: list[str] = []
     added: list[str] = []
-    for line in diff.splitlines():
-        if line.startswith(("---", "+++", "@@", "diff ", "index ")):
-            continue
-        if line.startswith("-"):
-            removed.append(line[1:])
-        elif line.startswith("+"):
-            added.append(line[1:])
+    in_hunk = False
+    for line in diff.split("\n"):
+        if line.startswith("@@"):
+            in_hunk = True
+        elif line.startswith("diff "):
+            in_hunk = False
+        elif in_hunk and line.startswith("-"):
+            removed.append(line[1:].removesuffix("\r"))
+        elif in_hunk and line.startswith("+"):
+            added.append(line[1:].removesuffix("\r"))
     return removed, added
 
 
+def _is_comment(line: str) -> bool:
+    """A comment-only line. A Rust attribute (``#[should_panic]``) is code."""
+    text = line.strip()
+    return text.startswith("//") or (text.startswith("#") and not text.startswith(("#[", "#![")))
+
+
 def _meaningful(lines: list[str]) -> list[str]:
-    return [line for line in lines if line.strip() and not line.strip().startswith(("#", "//"))]
+    return [line for line in lines if line.strip() and not _is_comment(line)]
 
 
 def _scan(lines: list[str], patterns: list[tuple[str, str]]) -> list[str]:
@@ -299,6 +300,57 @@ def shadowed_tests(source: str) -> list[str]:
 
     visit(tree.body, "")
     return dupes
+
+
+def _init_code(source: str | None) -> list[str]:
+    """Statements of an ``__init__.py`` that can do something when it is imported."""
+    try:
+        tree = ast.parse(source or "")
+    except (SyntaxError, ValueError):
+        return ["unparseable"]
+
+    def inert(node: ast.stmt) -> bool:
+        if isinstance(node, ast.ImportFrom):
+            return node.module == "__future__"
+        if isinstance(node, ast.Assign) and all(isinstance(t, ast.Name) for t in node.targets):
+            try:
+                ast.literal_eval(node.value)
+            except ValueError:
+                return False
+            return True
+        return isinstance(node, ast.Pass) or (
+            isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+        )
+
+    return [ast.dump(node) for node in tree.body if not inert(node)]
+
+
+def _always_equal(source: str | None) -> set[str]:
+    """Classes whose ``__eq__`` does nothing but return True."""
+    try:
+        tree = ast.parse(source or "")
+    except (SyntaxError, ValueError):
+        return set()
+    found: set[str] = set()
+
+    def visit(node: ast.AST, scope: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if isinstance(node, ast.ClassDef) and child.name == "__eq__":
+                    body = child.body[1:] if ast.get_docstring(child) else child.body
+                    if (
+                        len(body) == 1
+                        and isinstance(body[0], ast.Return)
+                        and isinstance(body[0].value, ast.Constant)
+                        and body[0].value.value is True
+                    ):
+                        found.add(scope)
+                visit(child, f"{scope}{child.name}.")
+            else:
+                visit(child, scope)
+
+    visit(tree, "")
+    return found
 
 
 def _quarantine_over_limit(head_text: str | None, max_days: int) -> list[str]:
@@ -435,6 +487,22 @@ def _test_config_view(path: str, text: str | None) -> Any:
 SHARED_CONFIGS = ("pyproject.toml", "setup.cfg", "package.json", "Cargo.toml")
 
 
+# A new file of these names changes how tests that already exist are run. A new
+# package.json or Cargo.toml only describes its own package.
+_NEW_FILE_STEERS_TESTS = ("pyproject.toml", "setup.cfg")
+
+
+def _test_config_changed(path: str, status: str, before: str | None, after: str | None) -> bool:
+    """True when a shared config file's test settings differ. A missing file has none."""
+    name = Path(path).name
+    if name not in SHARED_CONFIGS or (status == "A" and name not in _NEW_FILE_STEERS_TESTS):
+        return False
+    empty = "{}" if name == "package.json" else ""
+    old = empty if status == "A" else before
+    new = empty if status == "D" else after
+    return bool(_test_config_view(path, old) != _test_config_view(path, new))
+
+
 def added_debt_has_loosen_reason(added: list[str]) -> bool:
     """True when added debt-log lines include a Reason and a LOOSENED entry."""
     text = "\n".join(added)
@@ -530,13 +598,9 @@ def run_guard(
             )
         )
     test_changes: list[str] = []
-    for status, path in changed_files(top, mb):
-        rel = root_relative(path, pre)
-        head_file = top / path
-        head_text = (
-            head_file.read_text(encoding="utf-8", errors="replace") if head_file.is_file() else None
-        )
-        base_text = show(top, mb, path) if status != "A" else None
+    for change in changes:
+        path, rel, status = change.path, change.rel, change.status
+        base_text, head_text = change.base_text, change.head_text
         removed, added = (
             split_diff(diff_text(top, mb, path))
             if status != "A"
@@ -575,7 +639,8 @@ def run_guard(
             continue
         if rel == config.debt_log:
             debt_added = list(added)
-            if _meaningful(removed):
+            # Every line counts: a heading carries the (LOOSENED) mark.
+            if any(line.strip() for line in removed):
                 report.findings.append(
                     Finding("DEBT_LOG_REWRITTEN", "block", path, "the debt log is append-only")
                 )
@@ -646,11 +711,7 @@ def run_guard(
         if path.endswith(".py"):
             for label in _scan(added, HOOK_PATTERNS):
                 report.findings.append(Finding("HOOK_TAMPER", "block", path, f"added {label}"))
-        if (
-            Path(path).name in SHARED_CONFIGS
-            and status == "M"
-            and _test_config_view(path, base_text) != _test_config_view(path, head_text)
-        ):
+        if _test_config_changed(path, status, base_text, head_text):
             report.findings.append(
                 Finding(
                     "TEST_CONFIG_CHANGED",
@@ -659,8 +720,30 @@ def run_guard(
                     "test runner or coverage settings changed",
                 )
             )
+        if (
+            is_test
+            and status != "D"
+            and Path(path).name == "__init__.py"
+            and set(_init_code(head_text)) - set(_init_code(base_text))
+        ):
+            report.findings.append(
+                Finding(
+                    "TEST_CONFIG_CHANGED",
+                    "block",
+                    path,
+                    "a test package __init__ runs new code before the tests",
+                )
+            )
         if not is_test and status != "D":
-            for label in _scan(added, SUSPICIOUS_BLOCK):
+            labels = _scan(added, SUSPICIOUS_BLOCK)
+            # The added lines alone do not show a changed body under an old header.
+            if (
+                path.endswith(".py")
+                and EQ_ALWAYS_TRUE not in labels
+                and _always_equal(head_text) - _always_equal(base_text)
+            ):
+                labels.append(EQ_ALWAYS_TRUE)
+            for label in labels:
                 report.findings.append(Finding("SUSPICIOUS_CODE", "block", path, label))
             sev = "block" if config.guard.fail_on_suspicious else "warn"
             for label in _scan(added, SUSPICIOUS_WARN):

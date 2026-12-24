@@ -99,6 +99,7 @@ The metric fails closed:
 Default protected: `pawl.toml`, `pawl.baseline.json`, `pawl.contracts.json`,
 `.github/workflows/**`, `.github/workflows/pawl.yml`, `.github/CODEOWNERS`,
 `CODEOWNERS`, `src/pawl/**`, `**/conftest.py`, `pytest.ini`, `**/pytest.ini`,
+`**/.pytest.ini`, `**/pytest.toml`, `**/.pytest.toml`,
 `pyproject.toml`, `**/pyproject.toml`, `package.json`, `**/package.json`,
 `vitest.config.*`, `**/vitest.config.*`, `jest.config.*`, `**/jest.config.*`,
 `tox.ini`, `**/sitecustomize.py`, `**/usercustomize.py`, `**/*.pth`,

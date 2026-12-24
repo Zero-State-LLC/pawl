@@ -59,7 +59,7 @@ def matches_any(path: str, patterns: tuple[str, ...] | list[str]) -> bool:
     return any(glob_match(path, pattern) for pattern in patterns)
 
 
-def _root_relative(path: str, prefix: str) -> str | None:
+def root_relative(path: str, prefix: str) -> str | None:
     """A top-level-relative git path made relative to the Pawl root, or None if outside it."""
     if not prefix:
         return path
@@ -205,7 +205,7 @@ def build_registry(
         raw = line.strip()
         if not raw:
             continue
-        rel = _root_relative(raw, prefix)
+        rel = root_relative(raw, prefix)
         if rel is None:
             continue
         text = _read_text(root / rel)
