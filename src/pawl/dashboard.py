@@ -15,7 +15,7 @@ def render(trend_rows: list[dict[str, object]], registry_rows: list[dict[str, st
         status = html.escape(str(row.get("status", "")))
         parts.append(f"<tr><td>{when}</td><td>{kind}</td><td>{status}</td></tr>")
     parts.append("</table><ul>")
-    for row in registry_rows:
-        parts.append(f"<li>{html.escape(str(row.get('message', '')))}</li>")
+    for registry_row in registry_rows:
+        parts.append(f"<li>{html.escape(str(registry_row.get('message', '')))}</li>")
     parts.append("</ul>")
     return "<!doctype html><meta charset=utf-8>" + "".join(parts)
