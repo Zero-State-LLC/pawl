@@ -5,7 +5,7 @@
     "unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 314,
+      "collected": 315,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -174,6 +174,7 @@
         "tests/test_guard.py::test_tamper_is_flagged[<lambda>-TEST_MODIFIED]",
         "tests/test_guard.py::test_tamper_is_flagged[<lambda>-TEST_SHADOWED]",
         "tests/test_guard.py::test_test_config_view",
+        "tests/test_guard_edits.py::test_a_number_too_big_for_a_float_is_an_error",
         "tests/test_guard_edits.py::test_failed_diff_is_not_an_empty_diff",
         "tests/test_guard_edits.py::test_gitattributes_cannot_hide_a_test_edit[*.py -diff\\n]",
         "tests/test_guard_edits.py::test_gitattributes_cannot_hide_a_test_edit[*.py binary\\n]",

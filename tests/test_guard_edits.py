@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
 from benchmarks.corpus import GUARD_EDIT_SCENARIOS
 from tests.conftest import commit, git
 
-from pawl.config import load_config
+from pawl.baseline import parse_baseline
+from pawl.config import MetricConfig, load_config
 from pawl.errors import PawlError
 from pawl.gitutil import diff_text
 from pawl.guard import run_guard
+from pawl.metrics import extract
 
 
 @pytest.mark.parametrize("scenario", GUARD_EDIT_SCENARIOS, ids=lambda s: s[0])
@@ -62,3 +65,21 @@ def test_gitattributes_cannot_hide_suspicious_code(demo_repo: Path) -> None:
 def test_failed_diff_is_not_an_empty_diff(demo_repo: Path) -> None:
     with pytest.raises(PawlError):
         diff_text(demo_repo, "no-such-ref", "calc/__init__.py")
+
+
+HUGE = "1" + "0" * 400
+
+
+def test_a_number_too_big_for_a_float_is_an_error(demo_repo: Path) -> None:
+    metric = MetricConfig("m", ("true",), "down", "json:n")
+    with pytest.raises(PawlError, match="finite"):
+        extract(metric, f'{{"n": {HUGE}}}', "")
+    baseline = demo_repo / "pawl.baseline.json"
+    text = re.sub(r'("value": )[\d.]+', rf"\g<1>{HUGE}", baseline.read_text(encoding="utf-8"))
+    with pytest.raises(PawlError, match="finite"):
+        parse_baseline(text, "baseline")
+    config = demo_repo / "pawl.toml"
+    text = config.read_text(encoding="utf-8").replace("tolerance = 1", f"tolerance = {HUGE}")
+    config.write_text(text, encoding="utf-8")
+    with pytest.raises(PawlError, match="finite"):
+        load_config(demo_repo)

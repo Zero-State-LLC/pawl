@@ -36,7 +36,8 @@ add the three pytest files itself.
   - an existing `__eq__` whose body becomes `return True`;
   - test settings in a new `setup.cfg` or `pyproject.toml`, or lost with a
     deleted shared config file.
-- A measured metric that is NaN or infinite is an error (exit 2).
+- A metric or tolerance that is NaN, infinite, or too large for a float is an
+  error (exit 2).
 
 ## [0.6.0] - 2026-12-07
 

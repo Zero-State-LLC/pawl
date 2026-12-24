@@ -284,11 +284,19 @@ def _exit_codes(value: Any, where: str) -> tuple[int, ...]:
     return tuple(value)
 
 
+def finite(value: float) -> bool:
+    """True for a number a float can hold. JSON and TOML integers have no size limit."""
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
+
+
 def _tolerance(value: Any, where: str) -> float:
     if (
         isinstance(value, bool)
         or not isinstance(value, (int, float))
-        or not math.isfinite(value)
+        or not finite(value)
         or value < 0
     ):
         raise ConfigError(f"{where}: tolerance must be a finite number >= 0")
