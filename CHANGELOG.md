@@ -22,7 +22,10 @@ All notable changes to this project are documented here. The format follows
   - a rewritten debt-log heading, which carries the `(LOOSENED)` mark;
   - any edit to a file whose name git quotes, such as `tests/test_é.py`;
   - a baseline metric set to `NaN`, which was reported as a tightening and
-    then matched every later value.
+    then matched every later value;
+  - an existing `__eq__` whose body becomes `return True`;
+  - test settings in a new `setup.cfg` or `pyproject.toml`, or lost with a
+    deleted shared config file.
 - A measured metric that is NaN or infinite is an error (exit 2).
 
 ## [0.6.0] - 2026-12-07

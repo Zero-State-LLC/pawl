@@ -5,7 +5,7 @@
     "unit": {
       "failures": 0,
       "failing_ids": [],
-      "collected": 586,
+      "collected": 594,
       "identity": "ids",
       "confirmed_orders": 2,
       "collected_ids": [
@@ -335,6 +335,14 @@
         "tests/test_guard.py::test_tamper_is_flagged[<lambda>-TEST_MODIFIED]",
         "tests/test_guard.py::test_tamper_is_flagged[<lambda>-TEST_SHADOWED]",
         "tests/test_guard.py::test_test_config_view",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[eq_already_always_true]",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[eq_body_always_true]",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[eq_body_changed]",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[eq_body_with_docstring]",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[package_json_new]",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[setup_cfg_new]",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[setup_cfg_new_metadata]",
+        "tests/test_guard_edits.py::test_guard_reads_the_edit[setup_cfg_removed]",
         "tests/test_guard_false_passes.py::test_baseline_metric_must_be_a_finite_number[-Infinity]",
         "tests/test_guard_false_passes.py::test_baseline_metric_must_be_a_finite_number[Infinity]",
         "tests/test_guard_false_passes.py::test_baseline_metric_must_be_a_finite_number[NaN]",
