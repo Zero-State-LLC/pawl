@@ -122,12 +122,19 @@ def label_approval(
     if not isinstance(data, dict):
         return None, None
     pr = data.get("pull_request") or {}
-    action = str(data.get("action", ""))
-    applied = (data.get("label") or {}).get("name")
     sender = data.get("sender") or {}
+    label_data = data.get("label") or {}
+    if not all(isinstance(value, dict) for value in (pr, sender, label_data)):
+        return None, "approval event has malformed actor, label, or pull request data"
+    head = pr.get("head") or {}
+    user = pr.get("user") or {}
+    if not isinstance(head, dict) or not isinstance(user, dict):
+        return None, "approval event has malformed head or author data"
+    action = str(data.get("action", ""))
+    applied = label_data.get("name")
     actor = str(sender.get("login") or "")
     actor_type = str(sender.get("type") or "")
-    head_sha = str((pr.get("head") or {}).get("sha", ""))
+    head_sha = str(head.get("sha", ""))
     is_agent = actor in agent_reviewers
     if is_agent and head_sha:
         label = agent_label(label, head_sha)
@@ -159,9 +166,11 @@ def label_approval(
         )
     if not is_agent and (actor_type == "Bot" or actor.endswith("[bot]")):
         return None, f"label '{label}' was applied by bot {actor}; only a human approves"
+    if not is_agent and actor_type != "User":
+        return None, f"label '{label}' has no verified human actor type"
     if not is_agent and approvers and actor not in approvers:
         return None, f"label '{label}' was applied by {actor}, who is not in guard.approvers"
-    author = str(((pr.get("user") or {}).get("login")) or "")
+    author = str(user.get("login") or "")
     if (refuse_pr_author or is_agent) and author and actor == author:
         return None, (
             f"label '{label}' was applied by the pull request author {actor}; "
