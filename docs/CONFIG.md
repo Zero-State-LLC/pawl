@@ -92,6 +92,8 @@ The metric fails closed:
 | `approval_label` | `"pawl-approved"` | PR label that marks a gate change as human-approved |
 | `approvers` | `[]` | GitHub logins allowed to approve with the label. When this list is non-empty, only those logins can satisfy the label. Read from the trusted base config only |
 | `refuse_pr_author` | `false` | When true, the pull request author can never approve their own PR, including when that login is in `approvers`. Read from the trusted base config only |
+| `agent_reviewers` | `[]` | GitHub App logins that may approve as an independent reviewer. See [REVIEW.md](REVIEW.md). Read from the trusted base config only |
+| `owner_only` | `[]` | More paths an agent reviewer may not approve. Added to `pawl*.yml` workflows and CODEOWNERS, which are always included |
 | `fail_on_suspicious` | `false` | Turn suspicious-code warnings into blocks |
 | `contracts` | `specs/**`, `docs/requirements/**`, `docs/adr/**`, `contracts/**` | Glob patterns for protected contract files |
 | `extra_contracts` | `[]` | Added to the contract list |

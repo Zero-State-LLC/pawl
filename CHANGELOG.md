@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Agentic review: `guard.agent_reviewers` lists GitHub Apps that may approve a
+  gate change, so a second person is not required. `pawl review prompt`,
+  `pawl review schema`, and `pawl review verify` run it. An agent's approval
+  names one commit and cannot change the review policy
+  (`REVIEW_POLICY_CHANGED`). Off by default. See docs/REVIEW.md and ADR 0009.
+
 ## [0.6.1] - 2026-12-23
 
 Security release. Every version up to 0.6.0 can be made to pass a change that

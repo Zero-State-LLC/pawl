@@ -40,7 +40,7 @@ Every JSON document has:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `approval` | object | `null`, or exactly `{"source": "label" \| "flag", "label": "...", "sha": "<commit>"}` |
+| `approval` | object | `null`, or exactly `{"source": "label" \| "agent" \| "flag", "label": "...", "sha": "<commit>"}` |
 | `approval_provenance` | object | `null`, or who applied the approval label: `actor` and `actor_type`, the triggering `event` and `action`, `run_id`, `pr` (PR number), and `sha` (the approved commit) |
 
 `approval_provenance` is `null` when there is no approval. Approvals are never
@@ -77,7 +77,7 @@ count delta. Scorecard fields stay informational. `UNBASELINED_TESTS` fails the 
 | Field | Meaning |
 | --- | --- |
 | `base` | The base ref and merge base |
-| `approved` | Boolean: a human approval applies to this commit |
+| `approved` | Boolean: an approval applies to this commit. With `source` `agent`, findings outside an agent's authority still block |
 | `error` | Present when `status` is `error` |
 | `findings` | List of `{rule, severity, path, message, fix, ids}`; severity is `block`, `warn`, `info`, or `approved`. `fix` is the command or step that clears the finding |
 | `scorecard` | Point-in-time rows. Does not affect the verdict. `findings` is `{rule, severity, path}` in the same order. `approval_source` and `approval_sha` copy `approval`, or are null |
@@ -90,7 +90,13 @@ Finding rules (stable):
 `HOOK_TAMPER`, `TEST_CONFIG_CHANGED`, `SUSPICIOUS_CODE`,
 `ESCALATION_OPEN`, `ESCALATION_RESOLVED`,
 `TESTS_WEAKENED_REPLAY`, `REPLAY_PASSED`, `REPLAY_SKIPPED`,
-`WORKFLOW_BYPASS`, `APPROVAL_REJECTED`.
+`WORKFLOW_BYPASS`, `APPROVAL_REJECTED`, `REVIEW_POLICY_CHANGED`.
+
+## `pawl review verify`
+
+`{schema_version, tool, kind: "review", status, exit_code, head, label,
+problems}`. `status` is `approved` or `not_needed` (exit 0), or `rejected` or
+`owner` (exit 1). `label` is set only when `approved`. See [REVIEW.md](REVIEW.md).
 
 ## `pawl update --json`
 

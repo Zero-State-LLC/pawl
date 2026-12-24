@@ -20,6 +20,7 @@ ALLOWED = frozenset(
         "actions/upload-artifact",
         "actions/download-artifact",
         "actions/setup-python",
+        "actions/create-github-app-token",
         "astral-sh/setup-uv",
         "astral-sh/attest-action",
     }

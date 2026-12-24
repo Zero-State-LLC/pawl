@@ -37,7 +37,7 @@ from pawl.guard import loosening_lacks_reason
 class Approval:
     """A human approval of a gate change, bound to one commit."""
 
-    source: str  # "flag" (--approved) or "label"
+    source: str  # "flag" (--approved), "label" (a human), or "agent"
     sha: str
     label: str = ""
     actor: str = ""
@@ -64,6 +64,11 @@ class Approval:
         }
 
     def describe(self) -> str:
+        if self.source == "agent":
+            return (
+                f"approved by agent reviewer {self.actor} "
+                f"({self.event}/{self.action}, run {self.run_id}) at commit {self.sha[:12]}"
+            )
         if self.source == "label":
             return (
                 f"approved by label '{self.label}' applied by {self.actor} "
@@ -80,11 +85,21 @@ def _checked_out(root: Path) -> set[str]:
     return {shas[0], shas[2]} if len(shas) == 3 else {shas[0]}
 
 
+def agent_label(label: str, sha: str) -> str:
+    """The label an agent reviewer applies. It names the commit that was reviewed.
+
+    A plain label binds to whatever the head is when it lands, so a push between
+    the review and the label would be approved unseen.
+    """
+    return f"{label}:{sha[:20]}"
+
+
 def label_approval(
     label: str,
     root: Path,
     approvers: tuple[str, ...] = (),
     refuse_pr_author: bool = False,
+    agent_reviewers: tuple[str, ...] = (),
 ) -> tuple[Approval | None, str | None]:
     """Read the approval label from the GitHub event. Returns (approval, note).
 
@@ -93,6 +108,9 @@ def label_approval(
     and the event's ``pull_request.head.sha`` must be the commit checked out.
     A label left on the PR does not approve later pushes (``synchronize``) or
     runs triggered by other labels; a human re-applies it to approve again.
+
+    An agent reviewer (``guard.agent_reviewers`` in the trusted base config) uses
+    ``agent_label`` instead, and never approves a pull request it opened.
     """
     event = os.environ.get("GITHUB_EVENT_PATH")
     if not event or not Path(event).is_file():
@@ -109,6 +127,10 @@ def label_approval(
     sender = data.get("sender") or {}
     actor = str(sender.get("login") or "")
     actor_type = str(sender.get("type") or "")
+    head_sha = str((pr.get("head") or {}).get("sha", ""))
+    is_agent = actor in agent_reviewers
+    if is_agent and head_sha:
+        label = agent_label(label, head_sha)
     if action == "unlabeled" and applied == label:
         return None, (
             f"label '{label}' was removed by {actor or 'unknown'}: approval revoked; "
@@ -123,7 +145,6 @@ def label_approval(
             f"(event '{action}'); it approves only the commit it was applied at. "
             "Re-apply the label to approve the current commit."
         )
-    head_sha = str((pr.get("head") or {}).get("sha", ""))
     checked = _checked_out(root)
     if not head_sha or head_sha not in checked:
         return None, (
@@ -136,19 +157,19 @@ def label_approval(
             f"label '{label}' has no recorded sender; an approval is never inferred "
             "from the label name alone"
         )
-    if actor_type == "Bot" or actor.endswith("[bot]"):
+    if not is_agent and (actor_type == "Bot" or actor.endswith("[bot]")):
         return None, f"label '{label}' was applied by bot {actor}; only a human approves"
-    if approvers and actor not in approvers:
+    if not is_agent and approvers and actor not in approvers:
         return None, f"label '{label}' was applied by {actor}, who is not in guard.approvers"
     author = str(((pr.get("user") or {}).get("login")) or "")
-    if refuse_pr_author and author and actor == author:
+    if (refuse_pr_author or is_agent) and author and actor == author:
         return None, (
             f"label '{label}' was applied by the pull request author {actor}; "
-            "another human must approve"
+            "someone else must approve"
         )
     return (
         Approval(
-            "label",
+            "agent" if is_agent else "label",
             head_sha,
             label,
             actor=actor,
@@ -269,11 +290,14 @@ def _resolve(
     label = base_cfg.guard.approval_label if base_cfg is not None else DEFAULT_APPROVAL_LABEL
     approvers = base_cfg.guard.approvers if base_cfg is not None else ()
     refuse_author = base_cfg.guard.refuse_pr_author if base_cfg is not None else False
+    agents = base_cfg.guard.agent_reviewers if base_cfg is not None else ()
     label_note: list[str] = []
     if approved:
         approval: Approval | None = Approval("flag", git(root, "rev-parse", "HEAD").strip())
     else:
-        approval, why = label_approval(label, root, approvers, refuse_pr_author=refuse_author)
+        approval, why = label_approval(
+            label, root, approvers, refuse_pr_author=refuse_author, agent_reviewers=agents
+        )
         label_note = [why] if why else []
     if approval is not None:
         baseline_name = base_cfg.baseline if base_cfg is not None else head.baseline

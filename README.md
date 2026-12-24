@@ -79,7 +79,7 @@ flowchart LR
     C --> D{All green?}
     G --> D
     D -- no --> A
-    D -- gate change --> Human[CODEOWNERS review<br/>pawl-approved label]
+    D -- gate change --> Review[Independent review<br/>agent or owner]
     D -- yes --> M[Merge]
     M --> U[pawl update<br/>baseline can only tighten]
 ```
@@ -94,6 +94,7 @@ flowchart LR
 | `pawl hook stop`, `pawl hook protect` | Harness hooks for Claude Code, Codex, Cursor, and Hermes |
 | `pawl escalate` | The agent's sanctioned way out when the spec and the tests conflict |
 | `pawl quarantine` | Excuses a flaky test until an expiry date (humans only) |
+| `pawl review` | Builds the input for an independent reviewer agent and checks its verdicts |
 | `pawl mutate` | Advisory mutation spot check on changed Python lines |
 
 Adapters: pytest, Jest, Vitest, `go test`, `cargo test`, and any runner that
@@ -105,7 +106,8 @@ exits 2 instead of guessing.
 The authority is CI, not the agent's machine. In CI, `pawl check` loads
 `pawl.toml` and the baseline from the base branch and uses the stricter of the
 base and branch baselines, so a branch cannot lower its own bar. `pawl guard`
-blocks changes to gate files unless a human adds the `pawl-approved` label.
+blocks changes to gate files unless an independent reviewer approves the commit:
+a listed person, or a [reviewer agent](docs/REVIEW.md) with its own identity.
 Harness hooks give the agent the same answer earlier, but they run where the
 agent can edit them, so they are a convenience.
 
@@ -149,6 +151,7 @@ Run `pawl --help` and `pawl <command> --help` for usage. Source and docs live
 in this repository:
 
 - [Why Pawl](docs/WHY_PAWL.md): who it is for and how it compares.
+- [Agentic review](docs/REVIEW.md): approval without a second person.
 - [Configuration](docs/CONFIG.md): every `pawl.toml` key.
 - [Design](DESIGN.md): how it works and why.
 - [Research](RESEARCH.md): the literature behind each mechanism.
