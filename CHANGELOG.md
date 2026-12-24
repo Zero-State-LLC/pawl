@@ -73,6 +73,10 @@ add the three pytest files itself.
 
 ### Fixed
 
+- Add explicit read-only GitHub doctor observations with bounded responses,
+  secret-safe errors, and conservative assessment of last-push and strict
+  app-bound checks. Unverified CI controls remain UNKNOWN.
+
 - Add read-only offline doctor diagnostics for config, baseline, executables
   and refs. Label local/CI scope and preserve UNKNOWN for unverified controls.
 
