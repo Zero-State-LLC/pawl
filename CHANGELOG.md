@@ -71,6 +71,13 @@ add the three pytest files itself.
   or xfail. `# pragma: no cover` is not a skip. `it.skip`, `describe.skip`,
   `.only`, and `test.todo` stay blocked.
 
+### Documentation
+
+- Propose PAWL-005: promotion hardening, additive-test integrity, portable
+  setup, bounded execution, scoped approvals, diagnostics, exact-artifact
+  release qualification, and a dependency-ordered implementation queue.
+  This specification does not claim the controls are implemented.
+
 ## [0.5.0] - 2026-10-13
 
 ### Fixed
