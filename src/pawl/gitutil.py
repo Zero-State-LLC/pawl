@@ -66,4 +66,7 @@ def changed_files(root: Path, base: str) -> list[tuple[str, str]]:
 
 
 def diff_text(root: Path, base: str, path: str) -> str:
-    return git(root, "diff", "--no-renames", "-U0", base, "--", path, check=False)
+    # The branch owns .gitattributes, and `*.py -diff` would empty this diff.
+    # --text and the --no flags make git print the lines whatever it says.
+    flags = ("--text", "--no-ext-diff", "--no-textconv", "--no-renames", "-U0")
+    return git(root, "--literal-pathspecs", "diff", *flags, base, "--", path)
