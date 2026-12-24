@@ -1,0 +1,2 @@
+error: setup commit failed: [Errno 13] Permission denied: '/tmp/tmpw5rgo9xw/.github/workflows'; rolled back
+exit: 2 restored: True mode: 0o444
